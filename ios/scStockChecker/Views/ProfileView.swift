@@ -136,9 +136,16 @@ struct ProfileView: View {
                 Button {
                     if let url = URL(string: "ntfy://ntfy.sh/\(current)") { openURL(url) }
                 } label: { Label("ntfy uygulamasında abone ol", systemImage: "arrow.up.forward.app") }
-                Button {
+            }
+            Button {
+                if let current = savedTopic {
                     Task { await sendTest(topic: current) }
-                } label: { Label("Test bildirimi gönder", systemImage: "paperplane") }
+                } else {
+                    message = "Önce bildirim kanalını kurun:\n1. App Store'dan ücretsiz \"ntfy\" uygulamasını kurun.\n2. Burada \"Yeni\" ve \"Kanalı kaydet\"e dokunun.\n3. \"ntfy uygulamasında abone ol\"a dokunun.\nSonra test butonuna tekrar basın."
+                }
+            } label: {
+                Label("Test bildirimi gönder", systemImage: "paperplane.fill")
+                    .font(.body.weight(.semibold))
             }
         } header: {
             FormHeader("Bildirimler")
@@ -162,7 +169,9 @@ struct ProfileView: View {
         ])
         do {
             let (_, response) = try await URLSession.shared.data(for: request)
-            message = (response as? HTTPURLResponse)?.statusCode == 200 ? "Test bildirimi gönderildi." : "Gönderilemedi."
+            message = (response as? HTTPURLResponse)?.statusCode == 200
+                ? "Test bildirimi gönderildi. Birkaç saniye içinde telefonunuza gelmeli; gelmezse ntfy uygulamasında bu kanala abone olduğunuzdan ve ntfy bildirim izninin açık olduğundan emin olun."
+                : "Gönderilemedi."
         } catch {
             message = "Gönderilemedi: \(error.localizedDescription)"
         }
