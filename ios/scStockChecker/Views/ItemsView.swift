@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Takip" tab: summary, single products as cards, favourites lists as compact groups.
+/// "Takip" tab: radar header, filter chips, single products as cards, favourites lists as compact groups.
 /// Search filters by name, colour or frequency group.
 struct ItemsView: View {
     @Environment(Store.self) private var store
@@ -8,6 +8,7 @@ struct ItemsView: View {
     @State private var showHistory = false
     @State private var editingList: Watchlist?
     @State private var query = ""
+    @State private var filter: ItemFilter = .all
 
     private func matches(_ item: TrackedItem) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -15,23 +16,28 @@ struct ItemsView: View {
         return [item.name, item.colorName, store.tier(of: item)?.name].contains { $0?.localizedCaseInsensitiveContains(q) == true }
     }
 
-    private var visible: [TrackedItem] { store.items.filter(matches) }
+    private var visible: [TrackedItem] { store.items.filter { matches($0) && filter.includes($0, store: store) } }
+    private var isFiltering: Bool { !query.isEmpty || filter != .all }
     private var singles: [TrackedItem] { visible.filter { $0.watchlistId == nil } }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                LazyVStack(alignment: .leading, spacing: 20) {
                     if let message = store.errorMessage {
                         Label(message, systemImage: "wifi.exclamationmark")
                             .font(.footnote).foregroundStyle(Palette.soldOut)
                     }
-                    if store.isPaused { pausedBanner }
-                    if query.isEmpty { summary }
+                    if query.isEmpty { TrackingHero() }
+                    if !store.items.isEmpty { FilterChips(selection: $filter) }
                     if store.items.isEmpty && store.watchlists.isEmpty {
                         emptyState
                     } else if visible.isEmpty {
-                        ContentUnavailableView.search(text: query)
+                        if query.isEmpty {
+                            ContentUnavailableView("Bu filtrede ürün yok", systemImage: "line.3.horizontal.decrease.circle")
+                        } else {
+                            ContentUnavailableView.search(text: query)
+                        }
                     }
                     if !singles.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
@@ -55,7 +61,7 @@ struct ItemsView: View {
                     }
                     ForEach(store.watchlists) { list in
                         let items = visible.filter { $0.watchlistId == list.id }
-                        if query.isEmpty || !items.isEmpty {
+                        if !isFiltering || !items.isEmpty {
                             WatchlistGroup(list: list, items: items) {
                                 editingList = list
                             }
@@ -63,10 +69,12 @@ struct ItemsView: View {
                     }
                 }
                 .padding(.horizontal, 16)
+                .padding(.top, 4)
                 .padding(.bottom, 24)
             }
             .background(Palette.page)
-            .navigationTitle("Takip")
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "Ürün, renk veya grup ara")
             .refreshable { await store.reload() }
             .toolbar {
@@ -83,30 +91,6 @@ struct ItemsView: View {
             .sheet(isPresented: $showHistory) { HistoryView() }
             .sheet(item: $editingList) { WatchlistSizesView(list: $0) }
             .navigationDestination(for: TrackedItem.self) { ItemDetailView(itemId: $0.id) }
-        }
-    }
-
-    private var pausedBanner: some View {
-        Card {
-            HStack(spacing: 12) {
-                Image(systemName: "pause.circle.fill").font(.title2).foregroundStyle(Palette.warning)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Takip kapalı").font(.subheadline.weight(.semibold))
-                    Text("Hiçbir ürün kontrol edilmiyor.").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Aç") { Task { try? await store.setPaused(false) } }
-                    .buttonStyle(.borderedProminent).tint(Palette.inStock).controlSize(.small)
-            }
-        }
-    }
-
-    private var summary: some View {
-        HStack(spacing: 10) {
-            StatTile(value: "\(store.items.count)", label: "Takipte")
-            StatTile(value: "\(store.items.filter { !$0.availableWanted.isEmpty }.count)", label: "Stokta", color: Palette.inStock)
-            StatTile(value: "\(store.items.filter { $0.active && store.interval(of: $0) <= store.hotInterval }.count)",
-                     label: "Öncelikli", color: Palette.priority)
         }
     }
 
@@ -133,7 +117,19 @@ struct ItemCard: View {
         Card(padding: 12) {
             HStack(alignment: .top, spacing: 14) {
                 ProductImage(url: item.imageUrl)
-                    .frame(width: 78, height: 117)
+                    .frame(width: 84, height: 126)
+                    .overlay(alignment: .bottom) {
+                        if item.stockState != .unknown {
+                            Text(item.stockState == .wantedInStock ? "STOKTA" : item.stockState == .wantedComingSoon ? "YAKINDA"
+                                 : item.stockState == .soldOut ? "TÜKENDİ" : "BAŞKA BEDEN")
+                                .font(.system(size: 9, weight: .heavy)).tracking(0.8)
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).padding(.vertical, 4)
+                                .background(item.stockState.color.gradient)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .saturation(item.active ? 1 : 0)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(item.brand.brandDisplayName.uppercased())
                         .font(.caption2.weight(.bold)).tracking(1).foregroundStyle(.secondary)
@@ -179,6 +175,10 @@ struct WatchlistGroup: View {
     let list: Watchlist
     let items: [TrackedItem]
     let onEdit: () -> Void
+    @State private var showAll = false
+    private static let previewCount = 8
+
+    private var shown: [TrackedItem] { showAll ? items : Array(items.prefix(Self.previewCount)) }
 
     /// The list's frame shows its best item state, so a list with something in stock stands out.
     private var groupState: TrackedItem.StockState {
@@ -213,7 +213,7 @@ struct WatchlistGroup: View {
                             .foregroundStyle(list.lastError == nil ? Color.secondary : Palette.warning)
                             .padding(14)
                     }
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
                         NavigationLink(value: item) { CompactItemRow(item: item) }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -224,7 +224,19 @@ struct WatchlistGroup: View {
                                 }
                                 TierMenuItems(itemIds: [item.id])
                             }
-                        if index < items.count - 1 { Divider().padding(.leading, 60) }
+                        if index < shown.count - 1 { Divider().padding(.leading, 60) }
+                    }
+                    if items.count > Self.previewCount {
+                        Divider()
+                        Button {
+                            withAnimation(.snappy) { showAll.toggle() }
+                        } label: {
+                            Label(showAll ? "Daha az göster" : "Tümünü göster (\(items.count - Self.previewCount) ürün daha)",
+                                  systemImage: showAll ? "chevron.up" : "chevron.down")
+                                .font(.footnote.weight(.semibold))
+                                .frame(maxWidth: .infinity).padding(.vertical, 11)
+                        }
+                        .buttonStyle(.plain).foregroundStyle(Color.accentColor)
                     }
                 }
             }
