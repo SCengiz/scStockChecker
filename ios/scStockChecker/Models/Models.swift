@@ -32,7 +32,10 @@ struct StoredSize: Codable, Hashable {
 
 struct TrackedItem: Codable, Identifiable, Hashable {
     let id: UUID
-    let watchlistId: UUID?
+    /// Favourites lists the product is in (empty for single products).
+    let watchlistIds: [UUID]
+    /// Also added on its own, so it stays when it leaves every list.
+    let standalone: Bool
     let brand: String
     let url: String
     let name: String?
@@ -61,7 +64,8 @@ struct TrackedItem: Codable, Identifiable, Hashable {
         case autoPriority = "auto_priority"
         case nextCheckAt = "next_check_at"
         case hotReason = "hot_reason"
-        case watchlistId = "watchlist_id"
+        case watchlistIds = "watchlist_ids"
+        case standalone
         case colorId = "color_id"
         case colorName = "color_name"
         case imageUrl = "image_url"
@@ -125,7 +129,7 @@ struct TrackedItem: Codable, Identifiable, Hashable {
     var isBought: Bool { boughtAt != nil }
 
     /// Added to a favourites list by the server within the last day.
-    var isNew: Bool { watchlistId != nil && (createdAt.map { $0 > .now.addingTimeInterval(-86400) } ?? false) }
+    var isNew: Bool { !watchlistIds.isEmpty && (createdAt.map { $0 > .now.addingTimeInterval(-86400) } ?? false) }
 
     /// Wanted sizes that are in stock right now.
     var availableWanted: [StoredSize] { sizes.filter { isWanted($0.name) && $0.availability.isAvailable } }

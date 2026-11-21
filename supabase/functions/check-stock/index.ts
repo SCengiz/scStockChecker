@@ -102,7 +102,11 @@ type Stats = {
 };
 
 const errorText = (e: unknown) =>
-  e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String(e.message) : String(e);
+  e instanceof Error
+    ? e.message
+    : typeof e === "object" && e && "message" in e
+    ? String(e.message)
+    : String(e);
 const iso = (d = new Date()) => d.toISOString();
 const itemKey = (url: string, colorId: string | null) =>
   `${url}|${colorId ?? ""}`;
@@ -174,16 +178,19 @@ function intervalFor(item: Item, hot: boolean, s: Settings): number {
  */
 async function planLoad(db: Db, s: Settings): Promise<void> {
   const { data } = await db.from("tracked_items")
-    .select("url, color_id, watchlist_id, tier_id, auto_priority, hot_reason")
+    .select("url, color_id, watchlist_ids, tier_id, auto_priority, hot_reason")
     .eq("active", true);
   const fastest = new Map<string, number>();
   for (const it of data ?? []) {
     // A favourites list is one request for all its items, at its fastest item's rate.
-    const key = it.watchlist_id
-      ? `list:${it.watchlist_id}`
-      : colorUrl(it.url, it.color_id);
+    const ids: string[] = it.watchlist_ids ?? [];
+    const keys = ids.length
+      ? ids.map((id) => `list:${id}`)
+      : [colorUrl(it.url, it.color_id)];
     const iv = rawInterval(it, it.hot_reason != null, s);
-    fastest.set(key, Math.min(fastest.get(key) ?? Infinity, iv));
+    for (const key of keys) {
+      fastest.set(key, Math.min(fastest.get(key) ?? Infinity, iv));
+    }
   }
   let priorityLoad = 0, normalLoad = 0;
   for (const iv of fastest.values()) {
@@ -235,11 +242,8 @@ async function refreshLists(
       db.from("watchlists").select(
         "id, user_id, url, wanted_sizes, last_synced_at",
       ),
-      db.from("tracked_items").select("watchlist_id").eq("active", true).not(
-        "watchlist_id",
-        "is",
-        null,
-      )
+      db.from("tracked_items").select("watchlist_ids").eq("active", true)
+        .neq("watchlist_ids", "{}")
         .or(
           `next_check_at.is.null,next_check_at.lte.${
             iso(new Date(Date.now() + 2000))
@@ -248,7 +252,11 @@ async function refreshLists(
     ]);
   if (error) throw error;
   if (e0) throw e0;
-  const hasDue = new Set((dueRows ?? []).map((r) => r.watchlist_id));
+  const hasDue = new Set(
+    (dueRows ?? []).flatMap((r) => r.watchlist_ids as string[]),
+  );
+  // A product in several lists is checked once per run.
+  const done = new Set<string>();
   const due = (lists ?? []).filter((l) =>
     // No requests at all for users in their quiet hours.
     !owners.get(l.user_id)?.quietUntil &&
@@ -263,9 +271,9 @@ async function refreshLists(
       const { adapter, url } = resolveAdapter(list.url);
       const wishlist = await adapter.fetchWishlist(url);
       const { data: current, error: e1 } = await db
-        .from("tracked_items").select("id, url, color_id").eq(
-          "watchlist_id",
-          list.id,
+        .from("tracked_items").select("id, url, color_id").contains(
+          "watchlist_ids",
+          [list.id],
         );
       if (e1) throw e1;
 
@@ -277,24 +285,31 @@ async function refreshLists(
       );
       const fresh = wishlist.items
         .filter((it) => !have.has(itemKey(it.url, it.colorId)))
-        .map((it) => ({
-          user_id: list.user_id,
-          watchlist_id: list.id,
-          brand: wishlist.brand,
-          url: it.url,
-          color_id: it.colorId,
-          wanted_sizes: list.wanted_sizes,
-        }));
+        .map((it) => ({ url: it.url, color_id: it.colorId }));
       // The list mirrors the brand list exactly; "bought" only stops tracking.
       // When the brand sent only part of the list, nothing is removed.
       const gone = wishlist.complete === false ? [] : (current ?? [])
         .filter((r) => !keep.has(itemKey(r.url, r.color_id))).map((r) => r.id);
 
+      // New rows, or the list joins a product already tracked (another list or on its own).
       if (fresh.length) {
-        const { error: e2 } = await db.from("tracked_items").insert(fresh);
+        const { error: e2 } = await db.rpc("list_add_items", {
+          p_list: list.id,
+          p_user: list.user_id,
+          p_brand: wishlist.brand,
+          p_wanted: list.wanted_sizes,
+          p_items: fresh,
+        });
         if (e2) throw e2;
       }
-      if (gone.length) await db.from("tracked_items").delete().in("id", gone);
+      // Leaves this list; deleted only when it is in no other list and not added on its own.
+      if (gone.length) {
+        const { error: e3 } = await db.rpc("list_remove_items", {
+          p_list: list.id,
+          p_ids: gone,
+        });
+        if (e3) throw e3;
+      }
       const changed = fresh.length > 0 || gone.length > 0;
       await db.from("watchlists").update({
         name: wishlist.name,
@@ -317,10 +332,11 @@ async function refreshLists(
         ) => [itemKey(it.url, it.colorId), it.product!]),
       );
       const { data: rows } = await db.from("tracked_items").select(ITEM_COLUMNS)
-        .eq("watchlist_id", list.id).eq("active", true);
+        .contains("watchlist_ids", [list.id]).eq("active", true);
       const covered = ((rows ?? []) as Item[]).filter((r) =>
-        products.has(itemKey(r.url, r.color_id))
+        products.has(itemKey(r.url, r.color_id)) && !done.has(r.id)
       );
+      for (const r of covered) done.add(r.id);
       const history = await loadHistory(db, covered.map((r) => r.id));
       const owner = owners.get(list.user_id);
       await mapLimit(
@@ -350,7 +366,7 @@ async function refreshLists(
         next_check_at: iso(
           new Date(Date.now() + Math.max(settings.normal, 60) * 1000),
         ),
-      }).eq("watchlist_id", list.id).eq("active", true)
+      }).contains("watchlist_ids", [list.id]).eq("active", true)
         .or(
           `next_check_at.is.null,next_check_at.lte.${
             iso(new Date(Date.now() + 2000))

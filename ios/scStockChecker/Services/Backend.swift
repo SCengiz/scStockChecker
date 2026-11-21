@@ -82,8 +82,10 @@ final class Store {
             if let override, override.tierId == priorityTier?.id { hot = override.seconds }
             let iv = item.hotReason != nil && item.autoPriority ? min(base, hot) : base
             // A whole favourites list is checked with one request.
-            let key = item.watchlistId.map { "list:\($0)" } ?? item.productURL?.absoluteString ?? item.url
-            fastest[key] = min(fastest[key] ?? .max, iv)
+            let keys = item.watchlistIds.isEmpty
+                ? [item.productURL?.absoluteString ?? item.url]
+                : item.watchlistIds.map { "list:\($0)" }
+            for key in keys { fastest[key] = min(fastest[key] ?? .max, iv) }
         }
         return fastest.values.reduce(0) { $0 + 60 / Double(max($1, 1)) }
     }
@@ -164,6 +166,15 @@ final class Store {
             let price: Double?
             let currency: String?
             let wanted_sizes: [String]
+            var standalone = true
+        }
+        // Already tracked through a list: keep the one row, mark it as added on its own.
+        if let existing = items.first(where: { $0.url == product.url && ($0.colorId ?? "") == color.id }) {
+            struct Standalone: Encodable { var standalone = true; let wanted_sizes: [String] }
+            try await supabase.from("tracked_items").update(Standalone(wanted_sizes: wantedSizes))
+                .eq("id", value: existing.id).execute()
+            await reload()
+            return
         }
         try await supabase.from("tracked_items").insert(NewItem(
             brand: product.brand, url: product.url, name: product.name,
@@ -202,7 +213,7 @@ final class Store {
 
     func updateWatchlistSizes(_ list: Watchlist, sizes: [String]) async throws {
         try await supabase.from("watchlists").update(["wanted_sizes": sizes]).eq("id", value: list.id).execute()
-        try await supabase.from("tracked_items").update(["wanted_sizes": sizes]).eq("watchlist_id", value: list.id).execute()
+        try await supabase.from("tracked_items").update(["wanted_sizes": sizes]).contains("watchlist_ids", value: [list.id.uuidString]).execute()
         await reload()
     }
 

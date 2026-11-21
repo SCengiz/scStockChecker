@@ -196,7 +196,7 @@ struct ItemDetailView: View {
                 if let error = item.lastError {
                     Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.warning)
                 }
-                if item.watchlistId == nil {
+                if item.watchlistIds.isEmpty {
                     Divider()
                     Button("Takipten çıkar", role: .destructive) {
                         Task {
@@ -205,7 +205,9 @@ struct ItemDetailView: View {
                         }
                     }
                 } else {
-                    Text("Bu ürün bir favori listesinden geliyor; listeden çıkarınca takipten de çıkar.")
+                    Text(item.watchlistIds.count > 1
+                         ? "Bu ürün \(item.watchlistIds.count) favori listesinde; tek kayıt olarak bir kez kontrol edilir. Hepsinden çıkarınca takipten de çıkar."
+                         : "Bu ürün bir favori listesinden geliyor; listeden çıkarınca takipten de çıkar.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

@@ -19,7 +19,7 @@ struct ItemsView: View {
 
     private var visible: [TrackedItem] { store.items.filter { matches($0) && filter.includes($0, store: store) } }
     private var isFiltering: Bool { !query.isEmpty || filter != .all }
-    private var singles: [TrackedItem] { visible.filter { $0.watchlistId == nil } }
+    private var singles: [TrackedItem] { visible.filter { $0.watchlistIds.isEmpty } }
 
     var body: some View {
         NavigationStack {
@@ -64,7 +64,7 @@ struct ItemsView: View {
                         }
                     }
                     ForEach(store.watchlists) { list in
-                        let items = visible.filter { $0.watchlistId == list.id }
+                        let items = visible.filter { $0.watchlistIds.contains(list.id) }
                         if !isFiltering || !items.isEmpty {
                             WatchlistGroup(list: list, items: items) {
                                 editingList = list
