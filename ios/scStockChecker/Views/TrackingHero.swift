@@ -18,12 +18,12 @@ struct TrackingHero: View {
                 eyebrow: now.formatted(Date.FormatStyle(locale: Locale(identifier: "tr_TR")).weekday(.wide).day().month(.wide)),
                 title: "Stok radarı",
                 status: paused
-                    ? "Takip kapalı · hiçbir ürün kontrol edilmiyor"
+                    ? "Takip kapalı · Profil'den açabilirsiniz"
                     : "\(store.items.filter(\.active).count) ürün izleniyor · son tarama \(agoText(lastCheck, now: now))",
                 statusColor: paused ? .gray : Palette.inStock,
                 statusAnimated: !paused
             ) {
-                if paused { HeroButton(title: "Aç") { Task { try? await store.setPaused(false) } } }
+                EmptyView()
             } content: {
                 HeroStats(stats: [
                     .init(value: "\(inStock)", label: "Stokta", color: Palette.inStock, dim: inStock == 0),
@@ -40,7 +40,7 @@ struct TrackingHero: View {
     private var radar: some View {
         ZStack {
             ForEach(1...4, id: \.self) { ring in
-                Circle().stroke(.white.opacity(0.07), lineWidth: 1)
+                Circle().stroke(Color.primary.opacity(0.07), lineWidth: 1)
                     .frame(width: CGFloat(ring) * 60, height: CGFloat(ring) * 60)
             }
             if !paused {

@@ -100,7 +100,7 @@ struct ProfileView: View {
                     Button("Çıkış yap", role: .destructive) { Task { await store.signOut() } }
                 }
             }
-            .contentMargins(.top, 4, for: .scrollContent)
+            .contentMargins(.top, 28, for: .scrollContent)
             .heroPage()
             .onAppear { topic = savedTopic ?? "" }
             .onChange(of: store.profile?.ntfyTopic) { _, new in topic = new ?? "" }

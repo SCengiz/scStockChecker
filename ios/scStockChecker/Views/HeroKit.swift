@@ -19,16 +19,16 @@ struct HeroPanel<Accessory: View, Content: View, Decoration: View>: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(eyebrow.uppercased(with: Locale(identifier: "tr_TR")))
                     .font(.caption2.weight(.bold)).tracking(1.4)
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.secondary)
                 Text(title)
                     .font(.system(size: 34, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 HStack(spacing: 8) {
                     LiveDot(color: statusColor, animated: statusAnimated)
                     Text(status)
                         .font(.footnote.weight(.medium).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(.primary.opacity(0.75))
                         .lineLimit(1).minimumScaleFactor(0.75)
                     Spacer(minLength: 0)
                     accessory
@@ -41,8 +41,8 @@ struct HeroPanel<Accessory: View, Content: View, Decoration: View>: View {
         .background(Palette.ink)
         .overlay(alignment: .topTrailing) { decoration.allowsHitTesting(false) }
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: Color.black.opacity(0.18), radius: 14, y: 6)
-        .environment(\.colorScheme, .dark)
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Palette.inkEdge, lineWidth: 1))
+        .shadow(color: Palette.priority.opacity(0.08), radius: 16, y: 6)
     }
 }
 
@@ -51,7 +51,7 @@ struct HeroStats: View {
     struct Stat: Identifiable {
         let value: String
         let label: String
-        var color: Color = .white
+        var color: Color = .primary
         var dim = false
         var id: String { label }
     }
@@ -61,32 +61,20 @@ struct HeroStats: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
-                if index > 0 { Rectangle().fill(.white.opacity(0.12)).frame(width: 1, height: 30) }
+                if index > 0 { Rectangle().fill(Color.primary.opacity(0.1)).frame(width: 1, height: 30) }
                 VStack(spacing: 2) {
                     Text(stat.value)
                         .font(.system(size: 24, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(stat.dim ? .white.opacity(0.35) : stat.color)
+                        .foregroundStyle(stat.dim ? Color.secondary.opacity(0.6) : stat.color)
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
-                    Text(stat.label).font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
+                    Text(stat.label).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
             }
         }
         .padding(.vertical, 12)
-        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-}
-
-/// Small "Aç" style button used inside hero status lines.
-struct HeroButton: View {
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(title, action: action)
-            .font(.caption.weight(.bold))
-            .buttonStyle(.borderedProminent).tint(Palette.inStock).controlSize(.mini)
+        .background(Palette.inkStrip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

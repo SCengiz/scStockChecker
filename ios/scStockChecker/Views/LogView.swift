@@ -7,6 +7,7 @@ struct LogView: View {
     @State private var minuteBars: [RunBucket] = []
     @State private var range: HistoryRange = .hour1
     @State private var history: [RunBucket] = []
+    @State private var historyLoaded = false
     @State private var historyOpen = false
     @State private var productsOpen = false
 
@@ -21,7 +22,7 @@ struct LogView: View {
                     historySection
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 4)
+                .padding(.top, 28)
                 .padding(.bottom, 24)
             }
             .heroPage()
@@ -43,6 +44,7 @@ struct LogView: View {
 
     private func loadHistory() async {
         history = await store.runBuckets(since: .now.addingTimeInterval(-range.seconds), bucketSeconds: range.bucketSeconds)
+        historyLoaded = true
     }
 
     // MARK: Pulse panel
@@ -88,7 +90,7 @@ struct LogView: View {
             statusColor: color,
             statusAnimated: state == .running
         ) {
-            if state == .paused { HeroButton(title: "Aç") { Task { try? await store.setPaused(false) } } }
+            EmptyView()
         } content: {
             VStack(alignment: .leading, spacing: 12) {
                 ActivityBars(buckets: minuteBars, now: now)
@@ -105,7 +107,7 @@ struct LogView: View {
                 if let note = note(state: state) {
                     Label(note.text, systemImage: note.icon)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(.secondary)
                 }
             }
         } decoration: {
@@ -118,7 +120,7 @@ struct LogView: View {
         case .blocked:
             return ("Hesabınızı korumak için kontroller kısa süre bekliyor; sonra kendiliğinden devam eder.", "hand.raised.fill")
         case .paused:
-            return ("Profil'den veya buradan açabilirsiniz.", "pause.circle.fill")
+            return ("Takip Profil'den açılıp kapatılır.", "pause.circle.fill")
         default:
             if let s = store.settings?.loadStretch, s > 1.05 {
                 return (String(format: "Yük yüksek: normal ürünler %.1f kat seyrek kontrol ediliyor.", s), "tortoise.fill")
@@ -196,7 +198,7 @@ struct LogView: View {
                 VStack(spacing: 0) {
                     SummaryRow(icon: failed == 0 ? "waveform.path.ecg" : "xmark.octagon.fill",
                                color: failed == 0 ? Palette.inStock : Palette.soldOut,
-                               text: runs == 0 ? "Bu aralıkta tarama yok" : "\(runs) tarama, \(failed == 0 ? "hatasız" : "\(failed) hatalı")",
+                               text: !historyLoaded ? "Yükleniyor…" : runs == 0 ? "Bu aralıkta tarama yok" : "\(runs) tarama, \(failed == 0 ? "hatasız" : "\(failed) hatalı")",
                                detail: cameIn > 0 ? "\(cameIn) stok girişi" : nil)
                     if historyOpen {
                         ForEach(history) { bucket in
@@ -240,7 +242,7 @@ struct ActivityBars: View {
                 ForEach((0..<60).reversed(), id: \.self) { ago in
                     let b = byMinute[current - ago]
                     RoundedRectangle(cornerRadius: 1.5)
-                        .fill(b == nil ? Color.white.opacity(0.12)
+                        .fill(b == nil ? Color.primary.opacity(0.1)
                               : b!.failed > 0 ? Palette.soldOut
                               : b!.cameIn > 0 ? Palette.soon : Palette.inStock.opacity(0.85))
                         .frame(height: b.map { 6 + 30 * CGFloat($0.items) / CGFloat(peak) } ?? 3)
@@ -253,7 +255,7 @@ struct ActivityBars: View {
                 Text("şimdi")
             }
             .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.45))
+            .foregroundStyle(.secondary)
         }
     }
 }

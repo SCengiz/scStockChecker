@@ -13,11 +13,21 @@ enum Palette {
     static let priority = Color.purple
     static let card = Color(.secondarySystemGroupedBackground)
     static let page = Color(.systemGroupedBackground)
-    /// Dark background of the header panels (Takip radar, Log pulse).
+    /// Header panel background: soft lavender in light mode, deep ink in dark mode.
     static let ink = LinearGradient(
-        colors: [Color(red: 0.07, green: 0.08, blue: 0.14), Color(red: 0.17, green: 0.11, blue: 0.30)],
+        colors: [dynamic(light: (0.97, 0.96, 1.00), dark: (0.07, 0.08, 0.14)),
+                 dynamic(light: (0.91, 0.89, 0.99), dark: (0.17, 0.11, 0.30))],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
+    static let inkEdge = dynamic(light: (0.85, 0.82, 0.97), dark: (0.25, 0.20, 0.38))
+    static let inkStrip = dynamic(light: (1, 1, 1), dark: (0.20, 0.17, 0.30)).opacity(0.7)
+
+    static func dynamic(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+        Color(UIColor { traits in
+            let c = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
+    }
 }
 
 extension TrackedItem.StockState {
