@@ -234,6 +234,15 @@ final class Store {
         await reload()
     }
 
+    /// Turns all server-side checking off or on (shared by all users).
+    func setPaused(_ paused: Bool) async throws {
+        struct Patch: Encodable { let paused: Bool }
+        try await supabase.from("app_settings").update(Patch(paused: paused)).eq("id", value: 1).execute()
+        await reload()
+    }
+
+    var isPaused: Bool { settings?.paused ?? false }
+
     func setAutoPriority(_ on: Bool, for itemIds: [UUID]) async throws {
         try await supabase.from("tracked_items").update(["auto_priority": on]).in("id", values: itemIds).execute()
         await reload()

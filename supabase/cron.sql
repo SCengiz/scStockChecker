@@ -3,9 +3,9 @@
 -- CRON_SECRET function secret).
 -- Not a migration on purpose: it contains a secret and must not be committed filled in.
 --
--- The job fires every 10 seconds but only calls check-stock when
--- app_settings.check_interval_seconds have passed since the last check, so the
--- interval can be changed from the app without touching the schedule.
+-- The job fires every 10 seconds but only calls check-stock when an item is due
+-- (each item has its own next_check_at) or a favourites list needs a resync.
+-- A second job, health-check, runs every minute: select public.health_check();
 
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
@@ -25,9 +25,9 @@ select cron.schedule(
     body := '{}'::jsonb,
     timeout_milliseconds := 120000
   )
-  where not exists (
-    select 1 from public.check_runs
-    where started_at > now() - make_interval(secs => (select check_interval_seconds from public.app_settings where id = 1) - 3)
-  );
+  -- Only call when something is due, and never while the app's master switch is off.
+  where not (select paused from public.app_settings where id = 1)
+    and (exists (select 1 from public.tracked_items where active and (next_check_at is null or next_check_at <= now() + interval '3 seconds'))
+      or exists (select 1 from public.watchlists where last_synced_at is null or last_synced_at < now() - interval '5 minutes'));
   $$
 );

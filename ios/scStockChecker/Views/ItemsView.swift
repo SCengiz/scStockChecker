@@ -26,6 +26,7 @@ struct ItemsView: View {
                         Label(message, systemImage: "wifi.exclamationmark")
                             .font(.footnote).foregroundStyle(Palette.soldOut)
                     }
+                    if store.isPaused { pausedBanner }
                     if query.isEmpty { summary }
                     if store.items.isEmpty && store.watchlists.isEmpty {
                         emptyState
@@ -40,6 +41,10 @@ struct ItemsView: View {
                                     .buttonStyle(.plain)
                                     .contextMenu {
                                         if let url = item.productURL { Link("Mağazada aç", destination: url) }
+                                        Button(item.active ? "Takibi durdur" : "Takibi başlat",
+                                               systemImage: item.active ? "pause.circle" : "play.circle") {
+                                            Task { try? await store.setActive(item: item, !item.active) }
+                                        }
                                         TierMenuItems(itemIds: [item.id])
                                         Button("Takipten çıkar", systemImage: "trash", role: .destructive) {
                                             Task { try? await store.delete(item: item) }
@@ -78,6 +83,21 @@ struct ItemsView: View {
             .sheet(isPresented: $showHistory) { HistoryView() }
             .sheet(item: $editingList) { WatchlistSizesView(list: $0) }
             .navigationDestination(for: TrackedItem.self) { ItemDetailView(itemId: $0.id) }
+        }
+    }
+
+    private var pausedBanner: some View {
+        Card {
+            HStack(spacing: 12) {
+                Image(systemName: "pause.circle.fill").font(.title2).foregroundStyle(Palette.warning)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Takip kapalı").font(.subheadline.weight(.semibold))
+                    Text("Hiçbir ürün kontrol edilmiyor.").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Aç") { Task { try? await store.setPaused(false) } }
+                    .buttonStyle(.borderedProminent).tint(Palette.inStock).controlSize(.small)
+            }
         }
     }
 
@@ -198,6 +218,10 @@ struct WatchlistGroup: View {
                             .buttonStyle(.plain)
                             .contextMenu {
                                 if let url = item.productURL { Link("Mağazada aç", destination: url) }
+                                Button(item.active ? "Takibi durdur" : "Takibi başlat",
+                                       systemImage: item.active ? "pause.circle" : "play.circle") {
+                                    Task { try? await store.setActive(item: item, !item.active) }
+                                }
                                 TierMenuItems(itemIds: [item.id])
                             }
                         if index < items.count - 1 { Divider().padding(.leading, 60) }

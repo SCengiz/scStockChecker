@@ -41,6 +41,8 @@ interface Settings {
   tiers: Map<string, number>;
   lastHealthAlert: Date | null;
   backoffUntil: Date | null;
+  /** Master switch from the app: no checks at all while true. */
+  paused: boolean;
   /** Multipliers keeping the load inside MAX_REQUESTS_PER_MINUTE (1 = no stretch). */
   stretch: { priority: number; normal: number };
 }
@@ -74,7 +76,7 @@ async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<v
 
 async function loadSettings(db: Db): Promise<Settings> {
   const [{ data: app }, { data: tiers }] = await Promise.all([
-    db.from("app_settings").select("last_health_alert_at, backoff_until").eq("id", 1).single(),
+    db.from("app_settings").select("last_health_alert_at, backoff_until, paused").eq("id", 1).single(),
     db.from("check_tiers").select("id, key, interval_seconds"),
   ]);
   const byKey = (k: string) => tiers?.find((t) => t.key === k)?.interval_seconds;
@@ -84,6 +86,7 @@ async function loadSettings(db: Db): Promise<Settings> {
     tiers: new Map((tiers ?? []).map((t) => [t.id, t.interval_seconds])),
     lastHealthAlert: app?.last_health_alert_at ? new Date(app.last_health_alert_at) : null,
     backoffUntil: app?.backoff_until ? new Date(app.backoff_until) : null,
+    paused: app?.paused ?? false,
     stretch: { priority: 1, normal: 1 },
   };
 }
@@ -407,6 +410,7 @@ Deno.serve(async (req) => {
   let error: string | null = null;
   try {
     const settings = await loadSettings(db);
+    if (settings.paused) return json({ skipped: "paused" });
     if (settings.backoffUntil && settings.backoffUntil > started) {
       return json({ skipped: "backoff", until: iso(settings.backoffUntil) });
     }

@@ -30,6 +30,20 @@ struct ProfileView: View {
                     .padding(.vertical, 4)
                 }
 
+                Section {
+                    Toggle(isOn: Binding(
+                        get: { !store.isPaused },
+                        set: { on in Task { try? await store.setPaused(!on) } }
+                    )) {
+                        Label("Stok takibi", systemImage: store.isPaused ? "pause.circle" : "dot.radiowaves.left.and.right")
+                    }
+                    .tint(Palette.inStock)
+                } footer: {
+                    Text(store.isPaused
+                         ? "Takip kapalı: sunucu hiçbir ürünü kontrol etmiyor ve bildirim göndermiyor. Tek tek ürünleri ürün detayından veya ürüne basılı tutarak da durdurabilirsiniz."
+                         : "Kapatınca tüm kontroller durur. Tek bir ürünü durdurmak için ürün detayındaki \"Takip et\" anahtarını veya ürüne basılı tutunca açılan menüyü kullanın.")
+                }
+
                 notifications
 
                 Section("Görünüm") {

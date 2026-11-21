@@ -31,18 +31,19 @@ struct LogView: View {
         let last = store.runs.first
         let stretch = store.settings?.loadStretch ?? 1
         let backoff = store.settings?.backoffUntil.flatMap { $0 > now ? $0 : nil }
-        let late = backoff == nil
+        let paused = store.isPaused
+        let late = !paused && backoff == nil
             && (last.map { now.timeIntervalSince($0.startedAt) > Double(store.checkInterval) * stretch + 45 } ?? true)
         let failing = last.map { !$0.isHealthy } ?? false
-        let color: Color = backoff != nil ? Palette.soldOut : late ? Palette.warning : failing ? Palette.soldOut : Palette.inStock
+        let color: Color = paused ? Color.secondary : backoff != nil ? Palette.soldOut : late ? Palette.warning : failing ? Palette.soldOut : Palette.inStock
         let next = store.items.filter(\.active).compactMap(\.nextCheckAt).min()
         let load = store.settings?.loadPerMinute ?? 0
 
         return Card {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    LiveDot(color: color, animated: !late && backoff == nil)
-                    Text(backoff != nil ? "Kontroller duraklatıldı" : late ? "Kontrol gecikti" : failing ? "Bazı ürünler okunamadı" : "Kontrol çalışıyor")
+                    LiveDot(color: color, animated: !paused && !late && backoff == nil)
+                    Text(paused ? "Takip kapalı" : backoff != nil ? "Kontroller duraklatıldı" : late ? "Kontrol gecikti" : failing ? "Bazı ürünler okunamadı" : "Kontrol çalışıyor")
                         .font(.headline)
                     Spacer()
                 }
@@ -53,7 +54,10 @@ struct LogView: View {
                     Spacer()
                     labeled("Yük", "\(Int(load.rounded())) / \(Int(Store.requestBudget)) /dk")
                 }
-                if let backoff {
+                if paused {
+                    Label("Takip Profil'den kapatıldı; sunucu kontrol yapmıyor.", systemImage: "pause.circle.fill")
+                        .font(.caption.weight(.medium)).foregroundStyle(Palette.warning)
+                } else if let backoff {
                     Label("Zara engelleme sinyali verdi (\(store.settings?.backoffReason ?? "bilinmiyor")). Hesabınızı ve IP'yi korumak için tüm kontroller \(backoff.formatted(date: .omitted, time: .shortened))'e kadar bekliyor.",
                           systemImage: "hand.raised.fill")
                         .font(.caption.weight(.medium)).foregroundStyle(Palette.soldOut)

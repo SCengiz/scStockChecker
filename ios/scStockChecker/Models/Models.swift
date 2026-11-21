@@ -165,8 +165,11 @@ struct AppSettings: Codable {
     /// All checks are paused until then after the brand started blocking us.
     let backoffUntil: Date?
     let backoffReason: String?
+    /// Master switch: no checks at all while true.
+    let paused: Bool
 
     enum CodingKeys: String, CodingKey {
+        case paused
         case loadPerMinute = "load_per_minute"
         case loadStretch = "load_stretch"
         case backoffUntil = "backoff_until"
