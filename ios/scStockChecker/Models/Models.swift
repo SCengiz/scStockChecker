@@ -362,9 +362,12 @@ struct StockEvent: Codable, Identifiable, Hashable {
     let startedAt: Date
     let endedAt: Date?
     let notified: Bool
+    /// False for sizes the user does not track (recorded for statistics, never notified).
+    let wanted: Bool?
+    var isWanted: Bool { wanted ?? true }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, brand, url, notified, price
+        case id, kind, brand, url, notified, price, wanted
         case oldPrice = "old_price"
         case itemId = "item_id"
         case productName = "product_name"

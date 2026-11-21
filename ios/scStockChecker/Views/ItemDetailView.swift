@@ -175,15 +175,21 @@ struct ItemDetailView: View {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
                     if restocks.isEmpty {
-                        Text("Bu ürün takibe alındığından beri seçili bedenlerde stoğa girmedi.")
+                        Text("Takibe alındığından beri hiçbir bedeni stoğa girip çıkmadı.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
+                        Label(summary(restocks), systemImage: "arrow.triangle.2.circlepath")
+                            .font(.footnote.weight(.semibold))
                         if let pattern = hourPattern(restocks) {
                             Label(pattern, systemImage: "clock").font(.footnote.weight(.medium))
                         }
                         ForEach(restocks.prefix(8)) { event in
                             HStack {
                                 Text("Beden \(TrackedItem.shortSize(event.sizeName))").font(.footnote.weight(.medium))
+                                    .foregroundStyle(event.isWanted ? .primary : .secondary)
+                                if !event.isWanted {
+                                    Image(systemName: "bell.slash").font(.caption2).foregroundStyle(.tertiary)
+                                }
                                 Spacer()
                                 Text(event.startedAt.formatted(.dateTime.day().month().hour().minute()))
                                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -198,6 +204,16 @@ struct ItemDetailView: View {
                 }
             }
         }
+    }
+
+    /// "5 kez stoğa girdi · ortalama 3 dk stokta kaldı"
+    private func summary(_ events: [StockEvent]) -> String {
+        let spans = events.compactMap { e in e.endedAt.map { $0.timeIntervalSince(e.startedAt) } }
+        var text = "\(events.count) kez stoğa girdi"
+        if !spans.isEmpty {
+            text += " · ortalama \(stay(spans.reduce(0, +) / Double(spans.count))) stokta kaldı"
+        }
+        return text
     }
 
     private func settings(_ item: TrackedItem) -> some View {
@@ -235,6 +251,11 @@ struct ItemDetailView: View {
         let counts = Dictionary(grouping: hours, by: { $0 }).mapValues(\.count)
         guard let (hour, count) = counts.max(by: { $0.value < $1.value }), count >= 2 else { return nil }
         return String(format: "%d kez stoğa girdi, genelde %02d:00–%02d:00 arası", events.count, hour, (hour + 1) % 24)
+    }
+
+    private func stay(_ seconds: TimeInterval) -> String {
+        let m = Int(seconds / 60)
+        return m < 1 ? "1 dk'dan az" : m < 60 ? "\(m) dk" : "\(m / 60) sa \(m % 60) dk"
     }
 
     private func minutes(_ start: Date, _ end: Date) -> String {

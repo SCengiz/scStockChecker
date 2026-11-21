@@ -23,7 +23,7 @@ struct HistoryView: View {
     }
 
     private var groups: [(day: Date, events: [StockEvent])] {
-        Dictionary(grouping: store.events.filter { filter.matches($0.kind) }) { Calendar.current.startOfDay(for: $0.startedAt) }
+        Dictionary(grouping: store.events.filter { $0.isWanted && filter.matches($0.kind) }) { Calendar.current.startOfDay(for: $0.startedAt) }
             .sorted { $0.key > $1.key }
             .map { ($0.key, $0.value) }
     }

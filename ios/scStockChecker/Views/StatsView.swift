@@ -47,7 +47,7 @@ struct StatsView: View {
         return HeroPanel(
             eyebrow: "Son 7 gün",
             title: "İstatistik",
-            status: weekRestocks.isEmpty ? "Bu hafta stoğa giriş yok" : "\(weekRestocks.count) kez istenen beden stoğa girdi",
+            status: weekRestocks.isEmpty ? "Bu hafta stoğa giriş yok" : "\(weekRestocks.count) kez bir beden stoğa girdi",
             statusColor: weekRestocks.isEmpty ? .gray : Palette.inStock,
             statusAnimated: false
         ) {
@@ -144,14 +144,33 @@ struct StatsView: View {
 
     // MARK: Products that restock most
 
+    private struct Ranked: Identifiable {
+        let id: UUID
+        let count: Int
+        /// Average minutes in stock, when it sold out again at least once.
+        let avg: Int?
+    }
+
+    private func rankedProducts() -> [Ranked] {
+        var byItem: [UUID: [StockEvent]] = [:]
+        for e in restocks { if let id = e.itemId { byItem[id, default: []].append(e) } }
+        let list: [Ranked] = byItem.map { id, events in
+            let spans: [TimeInterval] = events.compactMap { e in e.endedAt?.timeIntervalSince(e.startedAt) }
+            let avg: Int? = spans.isEmpty ? nil : Int(spans.reduce(0, +) / Double(spans.count) / 60)
+            return Ranked(id: id, count: events.count, avg: avg)
+        }
+        return Array(list.sorted { $0.count > $1.count }.prefix(5))
+    }
+
+    private func stayText(_ m: Int) -> String {
+        m < 1 ? "1 dk'dan az" : m < 60 ? "\(m) dk" : "\(m / 60) sa"
+    }
+
     @ViewBuilder
     private var topProducts: some View {
-        let ranked = Dictionary(grouping: restocks.compactMap(\.itemId), by: { $0 })
-            .map { (id: $0.key, count: $0.value.count) }
-            .sorted { $0.count > $1.count }
-            .prefix(5)
+        let ranked = rankedProducts()
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle("En çok stoğa girenler")
+            SectionTitle("En çok gelip gidenler")
             Card(padding: 0) {
                 VStack(spacing: 0) {
                     if ranked.isEmpty {
@@ -163,7 +182,13 @@ struct StatsView: View {
                         let item = store.item(id: entry.id)
                         HStack(spacing: 12) {
                             ProductImage(url: item?.imageUrl, cornerRadius: 6).frame(width: 32, height: 48)
-                            Text(item?.name ?? "Silinmiş ürün").font(.footnote.weight(.medium)).lineLimit(1)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item?.name ?? "Silinmiş ürün").font(.footnote.weight(.medium)).lineLimit(1)
+                                if let avg = entry.avg {
+                                    Text("Ortalama \(stayText(avg)) stokta kalıyor")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
                             Spacer()
                             Text("\(entry.count) kez").font(.subheadline.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(Palette.inStock)

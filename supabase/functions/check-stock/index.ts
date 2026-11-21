@@ -394,6 +394,7 @@ async function loadHistory(
   const { data } = await db.from("stock_events")
     .select("item_id, started_at, ended_at")
     .eq("kind", "in_stock")
+    .eq("wanted", true) // other sizes are statistics only; they do not change check rates
     .in("item_id", itemIds)
     .gt("started_at", iso(new Date(Date.now() - 60 * 86_400_000)));
   for (const e of data ?? []) {
@@ -513,6 +514,9 @@ async function applyResult(
     }
   }
   const { cameIn, wentOut, comingSoon, wentLow } = diffSizes(item, sizes);
+  // Every size, for statistics ("does it come and go?"); only wanted ones notify.
+  const every = diffSizes({ ...item, wanted_sizes: [] }, sizes);
+  const otherIn = every.cameIn.filter((s) => !cameIn.includes(s));
 
   const lastSoldOut = wentOut.length ? now : history?.lastSoldOut ?? null;
   const hot = hotReason(
@@ -545,11 +549,11 @@ async function applyResult(
   }).eq("id", item.id);
   stats.checked++;
 
-  if (wentOut.length) {
+  if (every.wentOut.length) {
     await db.from("stock_events").update({ ended_at: iso(now) })
       .eq("item_id", item.id).eq("kind", "in_stock").is("ended_at", null).in(
         "size_name",
-        wentOut,
+        every.wentOut,
       );
   }
 
@@ -571,7 +575,11 @@ async function applyResult(
     sizes: string[];
     old_price?: number | null;
     note: Note | null;
+    wanted?: boolean;
   }[] = [];
+  if (otherIn.length) {
+    events.push({ kind: "in_stock", sizes: otherIn, note: null, wanted: false });
+  }
 
   if (cameIn.length) {
     stats.cameIn += cameIn.length;
@@ -644,6 +652,7 @@ async function applyResult(
       kind: ev.kind,
       size_name: size,
       old_price: ev.old_price ?? null,
+      wanted: ev.wanted ?? true,
       notified,
     })));
   }

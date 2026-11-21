@@ -98,7 +98,7 @@ final class Store {
     var eventsSeenAt: Date = (UserDefaults.standard.object(forKey: "eventsSeenAt") as? Date) ?? .distantPast {
         didSet { UserDefaults.standard.set(eventsSeenAt, forKey: "eventsSeenAt") }
     }
-    var unseenEventCount: Int { events.filter { $0.startedAt > eventsSeenAt }.count }
+    var unseenEventCount: Int { events.filter { $0.isWanted && $0.startedAt > eventsSeenAt }.count }
 
     func item(id: UUID?) -> TrackedItem? { id.flatMap { id in items.first { $0.id == id } } }
 
