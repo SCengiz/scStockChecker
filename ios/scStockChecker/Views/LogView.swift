@@ -22,7 +22,7 @@ struct LogView: View {
                     historySection
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, HeroPanelLayout.topInset)
+                .padding(.top, 28)
                 .padding(.bottom, 24)
             }
             .heroPage()
