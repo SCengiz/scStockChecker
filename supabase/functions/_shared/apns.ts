@@ -4,7 +4,7 @@
 //   APNS_TEAM_ID    Apple Developer team id
 //   APNS_KEY        contents of the .p8 file
 //   APNS_BUNDLE_ID  the app's bundle id (e.g. com.soray.scStockChecker)
-// Without them, push is skipped and ntfy (if set up) is used.
+// Without them, no notifications are sent.
 
 export interface Push {
   title: string;

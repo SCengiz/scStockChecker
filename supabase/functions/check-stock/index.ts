@@ -2,7 +2,7 @@
 // favourites list once (syncing and checking all its items from that one
 // response), then checks the remaining items whose next_check_at has come, records
 // stock changes (in stock / sold out / coming soon / price drop), notifies via
-// ntfy, and schedules each item's next check from its frequency group
+// iPhone push (APNs), and schedules each item's next check from its frequency group
 // (check_tiers); with auto_priority, "hot" items get the Öncelikli rate.
 // When the brand starts blocking us, all checks pause for BACKOFF_MINUTES.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
@@ -67,7 +67,6 @@ interface History {
 }
 /** Per-user settings the checker needs. */
 interface Owner {
-  topic: string | null;
   mine: MySizes;
   autoSizes: boolean;
   /** End of the current quiet window, or null when the user is not in quiet hours. */
@@ -79,11 +78,10 @@ async function loadOwners(
   now = new Date(),
 ): Promise<Map<string, Owner>> {
   const { data } = await db.from("profiles").select(
-    "user_id, ntfy_topic, size_letter, size_number, size_shoe, auto_sizes, quiet_enabled, quiet_start, quiet_end",
+    "user_id, size_letter, size_number, size_shoe, auto_sizes, quiet_enabled, quiet_start, quiet_end",
   );
   const hour = istanbulHour(now);
   return new Map((data ?? []).map((p) => [p.user_id, {
-    topic: p.ntfy_topic || null,
     mine: { letter: p.size_letter, number: p.size_number, shoe: p.size_shoe },
     autoSizes: p.auto_sizes,
     quietUntil:
@@ -98,7 +96,6 @@ interface Note {
   title: string;
   message: string;
   priority: number;
-  tags: string[];
 }
 
 type Stats = {
@@ -589,7 +586,6 @@ async function applyResult(
           low ? " · Az kaldı, hızlı ol!" : ""
         }`,
         priority: 5,
-        tags: ["shopping_bags"],
       },
     });
   }
@@ -602,7 +598,6 @@ async function applyResult(
         message:
           `${head}${colorPart}. Bu ürün artık daha sık kontrol ediliyor.`,
         priority: 4,
-        tags: ["hourglass"],
       },
     });
   }
@@ -617,20 +612,17 @@ async function applyResult(
           money(price, product.currency)
         }${colorPart}`,
         priority: 4,
-        tags: ["label"],
       },
     });
   }
 
   for (const ev of events) {
     const notified = ev.note
-      ? await notifyUser(db, item.user_id, owner?.topic, {
+      ? await notifyUser(db, item.user_id, {
         title: ev.note.title,
         body: ev.note.message,
         url: link,
-        imageUrl: color?.imageUrl,
         priority: ev.note.priority,
-        tags: ev.note.tags,
         threadId: item.id,
       })
       : false;
@@ -668,22 +660,15 @@ async function alertIfFailing(db: Db, settings: Settings) {
   for (const f of failing) {
     byUser.set(f.user_id, [...(byUser.get(f.user_id) ?? []), f]);
   }
-  const { data: profiles } = await db.from("profiles").select(
-    "user_id, ntfy_topic",
-  ).in("user_id", [...byUser.keys()]);
-  const topics = new Map(
-    (profiles ?? []).map((p) => [p.user_id, p.ntfy_topic]),
-  );
   await Promise.all(
     [...byUser].map(([userId, items]) =>
-      notifyUser(db, userId, topics.get(userId), {
+      notifyUser(db, userId, {
         title: "⚠️ Stok Takip: bazı ürünler kontrol edilemiyor",
         body:
           `${items.length} ürün ${FAILING_ALERT_MINUTES} dakikadır okunamıyor (${
             items.slice(0, 3).map((f) => f.name ?? "ürün").join(", ")
           }). Hata: ${items[0].last_error}`,
         priority: 4,
-        tags: ["warning"],
       })
     ),
   );

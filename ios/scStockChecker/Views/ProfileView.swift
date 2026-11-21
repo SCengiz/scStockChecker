@@ -7,7 +7,7 @@ struct ProfileView: View {
     @State private var showGuide = false
 
     private var name: String { store.profile?.displayName ?? "Kullanıcı" }
-    private var hasNotifications: Bool { !(store.profile?.ntfyTopic ?? "").isEmpty }
+    private var hasNotifications: Bool { Push.shared.status == .authorized || Push.shared.status == .provisional }
 
     var body: some View {
         NavigationStack {

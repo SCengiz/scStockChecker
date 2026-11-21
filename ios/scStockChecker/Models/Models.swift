@@ -174,7 +174,6 @@ struct Watchlist: Codable, Identifiable, Hashable {
 struct Profile: Codable {
     let userId: UUID
     var displayName: String?
-    var ntfyTopic: String?
     var sizeLetter: String?
     var sizeNumber: String?
     var sizeShoe: String?
@@ -204,7 +203,6 @@ struct Profile: Codable {
         case quietEnd = "quiet_end"
         case userId = "user_id"
         case displayName = "display_name"
-        case ntfyTopic = "ntfy_topic"
     }
 }
 

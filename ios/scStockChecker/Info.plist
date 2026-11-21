@@ -26,10 +26,6 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>KeychainGroup</key>
 	<string>$(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).scStockChecker.shared</string>
-	<key>LSApplicationQueriesSchemes</key>
-	<array>
-		<string>ntfy</string>
-	</array>
 	<key>PushEnabled</key>
 	<string>$(PUSH_ENABLED)</string>
 	<key>SupabaseAnonKey</key>

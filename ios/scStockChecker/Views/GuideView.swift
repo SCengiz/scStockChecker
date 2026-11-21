@@ -18,7 +18,7 @@ struct GuideView: View {
         Step(icon: "dot.radiowaves.left.and.right", color: Palette.inStock, title: "Takip kendiliğinden",
              text: "Sunucu ürünlerini belirli aralıklarla kontrol eder. Uygulama kapalıyken de çalışır. Takibi Ayarlar'dan açıp kapatırsın."),
         Step(icon: "bell.badge.fill", color: .orange, title: "Bildirim al",
-             text: "Ayarlar › Bildirimler'de ntfy kanalını kur, \"Test bildirimi gönder\" ile dene. Bedenin stoğa girince telefonuna bildirim gelir."),
+             text: "İlk açılışta bildirimlere izin ver. Ayarlar › Bildirimler'deki \"Test bildirimi gönder\" ile dene. Bedenin stoğa girince iPhone'una bildirim gelir."),
         Step(icon: "hand.tap.fill", color: Palette.priority, title: "Basılı tut",
              text: "Bir ürüne basılı tutunca: mağazada aç, takibi durdur, öncelikli yap, \"Aldım\" diye işaretle ya da sil."),
         Step(icon: "list.bullet.rectangle.portrait", color: .blue, title: "Listeler",

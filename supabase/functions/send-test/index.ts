@@ -1,5 +1,5 @@
 // "Test bildirimi gönder": sends a test notification to the signed-in user on
-// every channel they set up (iPhone push and/or ntfy) and reports what worked.
+// every iPhone they registered and reports what worked.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { apnsConfigured } from "../_shared/apns.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
@@ -22,23 +22,20 @@ Deno.serve(async (req) => {
   const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false },
   });
-  const [{ data: profile }, { count: devices }] = await Promise.all([
-    db.from("profiles").select("ntfy_topic").eq("user_id", user.id).single(),
+  const [{ count: devices }] = await Promise.all([
     db.from("device_tokens").select("token", { count: "exact", head: true }).eq(
       "user_id",
       user.id,
     ),
   ]);
-  const sent = await notifyUser(db, user.id, profile?.ntfy_topic, {
+  const sent = await notifyUser(db, user.id, {
     title: "🔔 Stok Takip test bildirimi",
     body: "Bildirimler çalışıyor. Bedenin stoğa girince böyle haber vereceğim.",
     priority: 5,
-    tags: ["white_check_mark"],
   });
   return json({
     sent,
     push: apnsConfigured(),
     devices: devices ?? 0,
-    ntfy: !!profile?.ntfy_topic,
   });
 });

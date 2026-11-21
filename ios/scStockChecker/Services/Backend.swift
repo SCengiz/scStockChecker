@@ -168,7 +168,7 @@ final class Store {
             .execute()
     }
 
-    struct TestResult: Decodable { let sent: Bool; let push: Bool; let devices: Int; let ntfy: Bool }
+    struct TestResult: Decodable { let sent: Bool; let push: Bool; let devices: Int }
 
     /// Server-side test notification to every channel of the signed-in user.
     func sendTestNotification() async throws -> TestResult {
@@ -413,9 +413,4 @@ final class Store {
         await reload()
     }
 
-    func saveNtfyTopic(_ topic: String) async throws {
-        guard let userId else { return }
-        try await supabase.from("profiles").update(["ntfy_topic": topic]).eq("user_id", value: userId).execute()
-        await reload()
-    }
 }

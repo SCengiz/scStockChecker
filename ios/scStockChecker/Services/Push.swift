@@ -2,8 +2,8 @@ import SwiftUI
 import UserNotifications
 
 /// Native iPhone notifications (APNs). Only in builds signed with a paid Apple
-/// Developer team (PUSH_ENABLED = YES in Local.xcconfig); other builds keep
-/// using ntfy. The device token is stored in Supabase so the server can push.
+/// Developer team (PUSH_ENABLED = YES in Local.xcconfig). The device token is
+/// stored in Supabase so the server can push.
 @MainActor
 @Observable
 final class Push {
