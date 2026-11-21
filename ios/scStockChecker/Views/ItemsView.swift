@@ -274,6 +274,10 @@ struct CompactItemRow: View {
                     Text(item.name ?? "Yükleniyor…")
                         .font(.footnote.weight(.semibold)).lineLimit(1)
                 }
+                if let price = formatPrice(item.price, item.currency) {
+                    Text([item.colorName, price].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 SizeChips(item: item, compact: true)
                 HStack(spacing: 6) {
                     if item.stockState != .unknown {
