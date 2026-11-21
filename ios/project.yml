@@ -50,6 +50,8 @@ targets:
         AutoLoginPassword: $(AUTO_LOGIN_PASSWORD)
         KeychainGroup: $(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).scStockChecker.shared
         PushEnabled: $(PUSH_ENABLED)
+        # Only standard HTTPS: no export-compliance questions on each upload.
+        ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [remote-notification]
 
   # "Paylaş → Stokçu Şefika": add a product or list straight from the Zara app.
