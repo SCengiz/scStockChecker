@@ -106,10 +106,21 @@ final class Store {
                (try? await signIn(username: login.user, password: login.password)) != nil {
                 continue // the .signedIn event that follows carries the session
             }
+            // "Oturumu açık bırak" was off: a new launch starts signed out.
+            if event == .initialSession, session != nil, !Self.keepSignedIn {
+                await signOut()
+                continue // the .signedOut event that follows clears the state
+            }
             userId = session?.user.id
             isRestoring = false
             if userId != nil { await reload() } else { clear() }
         }
+    }
+
+    /// "Oturumu açık bırak" on the sign-in screen; when off, the next launch asks to sign in again.
+    static var keepSignedIn: Bool {
+        get { UserDefaults.standard.object(forKey: "keepSignedIn") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "keepSignedIn") }
     }
 
     /// Users sign in with a short user name (e.g. "admin"); Supabase needs an email,

@@ -55,7 +55,7 @@ private struct ShareRoot: View {
                 ContentUnavailableView(
                     "Giriş gerekli",
                     systemImage: "person.crop.circle.badge.exclamationmark",
-                    description: Text("Önce Stok Takip uygulamasını açıp giriş yapın.")
+                    description: Text("Önce Stokçu Şefika uygulamasını açıp giriş yapın.")
                 )
                 .toolbar { Button("Kapat", action: finish) }
             }

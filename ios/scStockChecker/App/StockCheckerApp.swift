@@ -30,7 +30,7 @@ struct RootView: View {
                 description: Text("ios/Config/App.xcconfig içindeki SUPABASE_URL ve SUPABASE_ANON_KEY değerlerini doldurun.")
             )
         } else if store.isRestoring {
-            ProgressView()
+            SplashView()
         } else if store.userId == nil {
             LoginView()
         } else {

@@ -663,7 +663,7 @@ async function alertIfFailing(db: Db, settings: Settings) {
   await Promise.all(
     [...byUser].map(([userId, items]) =>
       notifyUser(db, userId, {
-        title: "⚠️ Stok Takip: bazı ürünler kontrol edilemiyor",
+        title: "⚠️ Stokçu Şefika: bazı ürünler kontrol edilemiyor",
         body:
           `${items.length} ürün ${FAILING_ALERT_MINUTES} dakikadır okunamıyor (${
             items.slice(0, 3).map((f) => f.name ?? "ürün").join(", ")

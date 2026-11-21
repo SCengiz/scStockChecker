@@ -39,7 +39,7 @@ targets:
     info:
       path: scStockChecker/Info.plist
       properties:
-        CFBundleDisplayName: Stok Takip
+        CFBundleDisplayName: Stokçu Şefika
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -52,7 +52,7 @@ targets:
         PushEnabled: $(PUSH_ENABLED)
         UIBackgroundModes: [remote-notification]
 
-  # "Paylaş → Stok Takip": add a product or list straight from the Zara app.
+  # "Paylaş → Stokçu Şefika": add a product or list straight from the Zara app.
   ShareExtension:
     type: app-extension
     platform: iOS
@@ -81,7 +81,7 @@ targets:
     info:
       path: ShareExtension/Info.plist
       properties:
-        CFBundleDisplayName: Stok Takip
+        CFBundleDisplayName: Stokçu Şefika
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         SupabaseURL: $(SUPABASE_URL)
