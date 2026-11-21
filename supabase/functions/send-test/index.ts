@@ -4,6 +4,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { apnsConfigured } from "../_shared/apns.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { notifyUser } from "../_shared/notify.ts";
+import { colorUrl } from "../_shared/stock.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -28,11 +29,57 @@ Deno.serve(async (req) => {
       user.id,
     ),
   ]);
-  const sent = await notifyUser(db, user.id, {
-    title: "🔔 Stok Takip test bildirimi",
-    body: "Bildirimler çalışıyor. Bedenin stoğa girince böyle haber vereceğim.",
-    priority: 5,
-  });
+  // Looks exactly like a real restock: one of the user's own products, preferably
+  // one with a wanted size in stock, its price and colour; tapping opens it.
+  const { data: items } = await db.from("tracked_items")
+    .select(
+      "id, url, color_id, name, color_name, price, currency, sizes, wanted_sizes",
+    )
+    .eq("user_id", user.id).not("name", "is", null).limit(50);
+  type Row = {
+    id: string;
+    url: string;
+    color_id: string | null;
+    name: string;
+    color_name: string | null;
+    price: number | null;
+    currency: string | null;
+    sizes: { name: string; availability: string }[];
+    wanted_sizes: string[];
+  };
+  const inStock = (r: Row) =>
+    r.sizes.filter((z) =>
+      (z.availability === "in_stock" || z.availability === "low_on_stock") &&
+      (r.wanted_sizes.length === 0 || r.wanted_sizes.includes(z.name))
+    ).map((z) => z.name);
+  const rows = (items ?? []) as Row[];
+  const item = rows.find((r) => inStock(r).length) ?? rows[0];
+  const sizes = item ? inStock(item).slice(0, 2) : [];
+  const price = item?.price == null ? "" : new Intl.NumberFormat("tr-TR", {
+    style: "currency",
+    currency: item.currency ?? "TRY",
+  }).format(item.price);
+  const sent = await notifyUser(
+    db,
+    user.id,
+    item
+      ? {
+        title: `🟢 ${
+          sizes.length ? sizes.join(", ") : "Bedenin"
+        } stokta! Zara: ${item.name}`,
+        body: `${
+          [price, item.color_name].filter(Boolean).join(" · ")
+        } · (Test bildirimi)`,
+        url: colorUrl(item.url, item.color_id),
+        priority: 5,
+        threadId: item.id,
+      }
+      : {
+        title: "🟢 M stokta! Zara: Örnek ürün",
+        body: "Test bildirimi. Bedenin stoğa girince böyle haber vereceğim.",
+        priority: 5,
+      },
+  );
   return json({
     sent,
     push: apnsConfigured(),
