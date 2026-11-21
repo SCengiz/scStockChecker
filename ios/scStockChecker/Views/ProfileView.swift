@@ -96,11 +96,14 @@ struct ProfileView: View {
                 }
 
                 Section {
+                    if let expiry = AppExpiry.date {
+                        AppExpiryRow(expiry: expiry)
+                    }
                     LabeledContent("Sürüm", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-")
                     Button("Çıkış yap", role: .destructive) { Task { await store.signOut() } }
                 }
             }
-            .contentMargins(.top, 28, for: .scrollContent)
+            .contentMargins(.top, 4, for: .scrollContent)
             .heroPage()
             .onAppear { topic = savedTopic ?? "" }
             .onChange(of: store.profile?.ntfyTopic) { _, new in topic = new ?? "" }
@@ -202,6 +205,33 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .system: nil
         case .light: .light
         case .dark: .dark
+        }
+    }
+}
+
+/// Days left before the free-Apple-ID install expires and must be rebuilt from Xcode.
+struct AppExpiryRow: View {
+    let expiry: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let seconds = expiry.timeIntervalSince(context.date)
+            let days = Int(ceil(seconds / 86400))
+            let color: Color = days <= 1 ? Palette.soldOut : days <= 2 ? Palette.warning : Palette.inStock
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Uygulama süresi", systemImage: "hourglass")
+                    Spacer()
+                    Text(seconds <= 0 ? "Doldu" : seconds < 86400 ? "\(Int(seconds / 3600)) saat kaldı" : "\(days) gün kaldı")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(color)
+                }
+                ProgressView(value: max(0, min(seconds / (7 * 86400), 1)))
+                    .tint(color)
+                Text("\(expiry.formatted(Date.FormatStyle(locale: Locale(identifier: "tr_TR")).day().month(.wide).hour().minute()))'de sona erer. Ondan önce Mac'te Xcode ile yeniden yükleyin; takip sunucuda devam ettiği için ürünleriniz ve ayarlarınız kaybolmaz.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 2)
         }
     }
 }
