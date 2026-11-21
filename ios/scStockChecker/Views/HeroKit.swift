@@ -151,3 +151,9 @@ struct FormHeader: View {
             .foregroundStyle(.secondary)
     }
 }
+
+enum HeroPanelLayout {
+    /// Space above the panel on tabs without a search bar, so it sits as low as on Takip
+    /// (where the toolbar buttons and the search field are above it).
+    static let topInset: CGFloat = 118
+}
