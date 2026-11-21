@@ -15,26 +15,17 @@ enum Brand {
     ]
 }
 
-/// Round logo: shopping bag with a "stokta" check, matching the app icon family.
+/// The app icon (a girl chasing a sale tag), with iOS-style rounded corners.
 struct BrandMark: View {
     var size: CGFloat = 96
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Image(systemName: "bag.fill")
-                .font(.system(size: size * 0.5, weight: .semibold))
-                .foregroundStyle(Brand.rose)
-                .frame(width: size, height: size)
-                .background(.white, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-                .shadow(color: .black.opacity(0.15), radius: 18, y: 8)
-            Image(systemName: "checkmark")
-                .font(.system(size: size * 0.16, weight: .heavy))
-                .foregroundStyle(.white)
-                .frame(width: size * 0.34, height: size * 0.34)
-                .background(Color(red: 0.18, green: 0.75, blue: 0.42), in: Circle())
-                .overlay(Circle().strokeBorder(.white, lineWidth: size * 0.035))
-                .offset(x: size * 0.1, y: -size * 0.1)
-        }
+        Image("BrandIcon")
+            .resizable()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.2), radius: 18, y: 8)
     }
 }
 
