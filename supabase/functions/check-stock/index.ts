@@ -6,7 +6,11 @@
 // (check_tiers); with auto_priority, "hot" items get the Öncelikli rate.
 // When the brand starts blocking us, all checks pause for BACKOFF_MINUTES.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { BrandError, type ProductInfo, resolveAdapter } from "../_shared/brands/index.ts";
+import {
+  BrandError,
+  type ProductInfo,
+  resolveAdapter,
+} from "../_shared/brands/index.ts";
 import { json } from "../_shared/cors.ts";
 import { type Notification, sendNtfy } from "../_shared/ntfy.ts";
 import {
@@ -70,7 +74,10 @@ interface Owner {
   quietUntil: Date | null;
 }
 
-async function loadOwners(db: Db, now = new Date()): Promise<Map<string, Owner>> {
+async function loadOwners(
+  db: Db,
+  now = new Date(),
+): Promise<Map<string, Owner>> {
   const { data } = await db.from("profiles").select(
     "user_id, ntfy_topic, size_letter, size_number, size_shoe, auto_sizes, quiet_enabled, quiet_start, quiet_end",
   );
@@ -79,39 +86,64 @@ async function loadOwners(db: Db, now = new Date()): Promise<Map<string, Owner>>
     topic: p.ntfy_topic || null,
     mine: { letter: p.size_letter, number: p.size_number, shoe: p.size_shoe },
     autoSizes: p.auto_sizes,
-    quietUntil: p.quiet_enabled && inQuietHours(hour, p.quiet_start, p.quiet_end) ? quietEnd(now, p.quiet_end) : null,
+    quietUntil:
+      p.quiet_enabled && inQuietHours(hour, p.quiet_start, p.quiet_end)
+        ? quietEnd(now, p.quiet_end)
+        : null,
   }]));
 }
 
-type Stats = { checked: number; failed: number; cameIn: number; hot: number; blocked: string | null };
+type Stats = {
+  checked: number;
+  failed: number;
+  cameIn: number;
+  hot: number;
+  blocked: string | null;
+};
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const errorText = (e: unknown) =>
+  e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String(e.message) : String(e);
 const iso = (d = new Date()) => d.toISOString();
-const itemKey = (url: string, colorId: string | null) => `${url}|${colorId ?? ""}`;
+const itemKey = (url: string, colorId: string | null) =>
+  `${url}|${colorId ?? ""}`;
 const brandName = (b: string) => b.charAt(0).toUpperCase() + b.slice(1);
 const money = (p: number | null, currency: string | null) =>
-  p == null ? "" : new Intl.NumberFormat("tr-TR", { style: "currency", currency: currency ?? "TRY" }).format(p);
+  p == null ? "" : new Intl.NumberFormat("tr-TR", {
+    style: "currency",
+    currency: currency ?? "TRY",
+  }).format(p);
 
-async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
+async function mapLimit<T>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<void>,
+) {
   const queue = [...items];
   await Promise.all(
     Array.from({ length: Math.min(limit, queue.length) }, async () => {
-      for (let next = queue.shift(); next !== undefined; next = queue.shift()) await fn(next);
+      for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+        await fn(next);
+      }
     }),
   );
 }
 
 async function loadSettings(db: Db): Promise<Settings> {
   const [{ data: app }, { data: tiers }] = await Promise.all([
-    db.from("app_settings").select("last_health_alert_at, backoff_until, paused").eq("id", 1).single(),
+    db.from("app_settings").select(
+      "last_health_alert_at, backoff_until, paused",
+    ).eq("id", 1).single(),
     db.from("check_tiers").select("id, key, interval_seconds"),
   ]);
-  const byKey = (k: string) => tiers?.find((t) => t.key === k)?.interval_seconds;
+  const byKey = (k: string) =>
+    tiers?.find((t) => t.key === k)?.interval_seconds;
   return {
     normal: byKey("normal") ?? 30,
     priority: byKey("priority") ?? 10,
     tiers: new Map((tiers ?? []).map((t) => [t.id, t.interval_seconds])),
-    lastHealthAlert: app?.last_health_alert_at ? new Date(app.last_health_alert_at) : null,
+    lastHealthAlert: app?.last_health_alert_at
+      ? new Date(app.last_health_alert_at)
+      : null,
     backoffUntil: app?.backoff_until ? new Date(app.backoff_until) : null,
     paused: app?.paused ?? false,
     stretch: { priority: 1, normal: 1 },
@@ -119,14 +151,20 @@ async function loadSettings(db: Db): Promise<Settings> {
 }
 
 /** Seconds between checks before load limiting: the group's interval, or the Öncelikli rate while hot. */
-function rawInterval(item: Pick<Item, "tier_id" | "auto_priority">, hot: boolean, s: Settings): number {
+function rawInterval(
+  item: Pick<Item, "tier_id" | "auto_priority">,
+  hot: boolean,
+  s: Settings,
+): number {
   const base = (item.tier_id && s.tiers.get(item.tier_id)) || s.normal;
   return hot && item.auto_priority ? Math.min(base, s.priority) : base;
 }
 
 function intervalFor(item: Item, hot: boolean, s: Settings): number {
   const raw = rawInterval(item, hot, s);
-  return Math.round(raw * (raw <= s.priority ? s.stretch.priority : s.stretch.normal));
+  return Math.round(
+    raw * (raw <= s.priority ? s.stretch.priority : s.stretch.normal),
+  );
 }
 
 /**
@@ -136,11 +174,14 @@ function intervalFor(item: Item, hot: boolean, s: Settings): number {
  */
 async function planLoad(db: Db, s: Settings): Promise<void> {
   const { data } = await db.from("tracked_items")
-    .select("url, color_id, watchlist_id, tier_id, auto_priority, hot_reason").eq("active", true);
+    .select("url, color_id, watchlist_id, tier_id, auto_priority, hot_reason")
+    .eq("active", true);
   const fastest = new Map<string, number>();
   for (const it of data ?? []) {
     // A favourites list is one request for all its items, at its fastest item's rate.
-    const key = it.watchlist_id ? `list:${it.watchlist_id}` : colorUrl(it.url, it.color_id);
+    const key = it.watchlist_id
+      ? `list:${it.watchlist_id}`
+      : colorUrl(it.url, it.color_id);
     const iv = rawInterval(it, it.hot_reason != null, s);
     fastest.set(key, Math.min(fastest.get(key) ?? Infinity, iv));
   }
@@ -170,7 +211,8 @@ function isBlocked(e: unknown): boolean {
   return e instanceof BrandError && (e.status === 403 || e.status === 429);
 }
 
-const ITEM_COLUMNS = "id, user_id, brand, url, color_id, wanted_sizes, sizes, price, last_ok_at, tier_id, auto_priority";
+const ITEM_COLUMNS =
+  "id, user_id, brand, url, color_id, wanted_sizes, sizes, price, last_ok_at, tier_id, auto_priority";
 
 /**
  * Favourites lists are fetched with one request that also carries every item's
@@ -184,20 +226,35 @@ async function refreshLists(
   settings: Settings,
   owners: Map<string, Owner>,
   stats: Stats,
+  /** Only lists never read yet (used while tracking is switched off). */
+  onlyNew = false,
 ): Promise<number> {
   const syncDue = iso(new Date(Date.now() - WATCHLIST_SYNC_MINUTES * 60_000));
-  const [{ data: lists, error }, { data: dueRows, error: e0 }] = await Promise.all([
-    db.from("watchlists").select("id, user_id, url, wanted_sizes, last_synced_at"),
-    db.from("tracked_items").select("watchlist_id").eq("active", true).not("watchlist_id", "is", null)
-      .or(`next_check_at.is.null,next_check_at.lte.${iso(new Date(Date.now() + 2000))}`),
-  ]);
+  const [{ data: lists, error }, { data: dueRows, error: e0 }] = await Promise
+    .all([
+      db.from("watchlists").select(
+        "id, user_id, url, wanted_sizes, last_synced_at",
+      ),
+      db.from("tracked_items").select("watchlist_id").eq("active", true).not(
+        "watchlist_id",
+        "is",
+        null,
+      )
+        .or(
+          `next_check_at.is.null,next_check_at.lte.${
+            iso(new Date(Date.now() + 2000))
+          }`,
+        ),
+    ]);
   if (error) throw error;
   if (e0) throw e0;
   const hasDue = new Set((dueRows ?? []).map((r) => r.watchlist_id));
   const due = (lists ?? []).filter((l) =>
     // No requests at all for users in their quiet hours.
     !owners.get(l.user_id)?.quietUntil &&
-    (hasDue.has(l.id) || !l.last_synced_at || l.last_synced_at < syncDue)
+    (onlyNew
+      ? !l.last_synced_at
+      : hasDue.has(l.id) || !l.last_synced_at || l.last_synced_at < syncDue)
   );
 
   let synced = 0;
@@ -206,11 +263,18 @@ async function refreshLists(
       const { adapter, url } = resolveAdapter(list.url);
       const wishlist = await adapter.fetchWishlist(url);
       const { data: current, error: e1 } = await db
-        .from("tracked_items").select("id, url, color_id").eq("watchlist_id", list.id);
+        .from("tracked_items").select("id, url, color_id").eq(
+          "watchlist_id",
+          list.id,
+        );
       if (e1) throw e1;
 
-      const have = new Set((current ?? []).map((r) => itemKey(r.url, r.color_id)));
-      const keep = new Set(wishlist.items.map((it) => itemKey(it.url, it.colorId)));
+      const have = new Set(
+        (current ?? []).map((r) => itemKey(r.url, r.color_id)),
+      );
+      const keep = new Set(
+        wishlist.items.map((it) => itemKey(it.url, it.colorId)),
+      );
       const fresh = wishlist.items
         .filter((it) => !have.has(itemKey(it.url, it.colorId)))
         .map((it) => ({
@@ -236,30 +300,62 @@ async function refreshLists(
         name: wishlist.name,
         last_synced_at: iso(),
         last_error: null,
-        ...(changed ? { last_added: fresh.length, last_removed: gone.length, last_changed_at: iso() } : {}),
+        ...(changed
+          ? {
+            last_added: fresh.length,
+            last_removed: gone.length,
+            last_changed_at: iso(),
+          }
+          : {}),
       }).eq("id", list.id);
       synced++;
 
       // Check every active item of the list from the same response.
-      const products = new Map(wishlist.items.filter((it) => it.product).map((it) => [itemKey(it.url, it.colorId), it.product!]));
+      const products = new Map(
+        wishlist.items.filter((it) => it.product).map((
+          it,
+        ) => [itemKey(it.url, it.colorId), it.product!]),
+      );
       const { data: rows } = await db.from("tracked_items").select(ITEM_COLUMNS)
         .eq("watchlist_id", list.id).eq("active", true);
-      const covered = ((rows ?? []) as Item[]).filter((r) => products.has(itemKey(r.url, r.color_id)));
+      const covered = ((rows ?? []) as Item[]).filter((r) =>
+        products.has(itemKey(r.url, r.color_id))
+      );
       const history = await loadHistory(db, covered.map((r) => r.id));
       const owner = owners.get(list.user_id);
-      await mapLimit(covered, CONCURRENCY, (item) =>
-        applyResult(db, item, products.get(itemKey(item.url, item.color_id))!, owner, history.get(item.id), settings, stats)
+      await mapLimit(
+        covered,
+        CONCURRENCY,
+        (item) =>
+          applyResult(
+            db,
+            item,
+            products.get(itemKey(item.url, item.color_id))!,
+            owner,
+            history.get(item.id),
+            settings,
+            stats,
+          ),
       );
     } catch (e) {
       if (isBlocked(e)) stats.blocked = errorText(e);
-      await db.from("watchlists").update({ last_synced_at: iso(), last_error: errorText(e) }).eq("id", list.id);
+      await db.from("watchlists").update({
+        last_synced_at: iso(),
+        last_error: errorText(e),
+      }).eq("id", list.id);
       // Do not fall back to one request per item: that is exactly the load lists save.
       await db.from("tracked_items").update({
         last_checked_at: iso(),
         last_error: errorText(e),
-        next_check_at: iso(new Date(Date.now() + Math.max(settings.normal, 60) * 1000)),
+        next_check_at: iso(
+          new Date(Date.now() + Math.max(settings.normal, 60) * 1000),
+        ),
       }).eq("watchlist_id", list.id).eq("active", true)
-        .or(`next_check_at.is.null,next_check_at.lte.${iso(new Date(Date.now() + 2000))}`);
+        .or(
+          `next_check_at.is.null,next_check_at.lte.${
+            iso(new Date(Date.now() + 2000))
+          }`,
+        );
       stats.failed++;
     }
   });
@@ -267,7 +363,10 @@ async function refreshLists(
 }
 
 /** Last sell-out and the hours of day each item came into stock (last 60 days). */
-async function loadHistory(db: Db, itemIds: string[]): Promise<Map<string, History>> {
+async function loadHistory(
+  db: Db,
+  itemIds: string[],
+): Promise<Map<string, History>> {
   const history = new Map<string, History>();
   if (!itemIds.length) return history;
   const { data } = await db.from("stock_events")
@@ -276,19 +375,31 @@ async function loadHistory(db: Db, itemIds: string[]): Promise<Map<string, Histo
     .in("item_id", itemIds)
     .gt("started_at", iso(new Date(Date.now() - 60 * 86_400_000)));
   for (const e of data ?? []) {
-    const h = history.get(e.item_id) ?? { lastSoldOut: null, restockHours: new Set<number>() };
+    const h = history.get(e.item_id) ??
+      { lastSoldOut: null, restockHours: new Set<number>() };
     h.restockHours.add(istanbulHour(new Date(e.started_at)));
-    if (e.ended_at && (!h.lastSoldOut || new Date(e.ended_at) > h.lastSoldOut)) h.lastSoldOut = new Date(e.ended_at);
+    if (
+      e.ended_at && (!h.lastSoldOut || new Date(e.ended_at) > h.lastSoldOut)
+    ) h.lastSoldOut = new Date(e.ended_at);
     history.set(e.item_id, h);
   }
   return history;
 }
 
-async function checkDueItems(db: Db, settings: Settings, owners: Map<string, Owner>, stats: Stats): Promise<Stats> {
+async function checkDueItems(
+  db: Db,
+  settings: Settings,
+  owners: Map<string, Owner>,
+  stats: Stats,
+): Promise<Stats> {
   const { data: items, error } = await db.from("tracked_items")
     .select(ITEM_COLUMNS)
     .eq("active", true)
-    .or(`next_check_at.is.null,next_check_at.lte.${iso(new Date(Date.now() + 2000))}`);
+    .or(
+      `next_check_at.is.null,next_check_at.lte.${
+        iso(new Date(Date.now() + 2000))
+      }`,
+    );
   if (error) throw error;
 
   // Items of users in quiet hours wait until the window ends, without a request.
@@ -296,11 +407,15 @@ async function checkDueItems(db: Db, settings: Settings, owners: Map<string, Own
   const due: Item[] = [];
   for (const it of (items ?? []) as Item[]) {
     const until = owners.get(it.user_id)?.quietUntil;
-    if (until) sleeping.set(iso(until), [...(sleeping.get(iso(until)) ?? []), it.id]);
-    else due.push(it);
+    if (until) {
+      sleeping.set(iso(until), [...(sleeping.get(iso(until)) ?? []), it.id]);
+    } else due.push(it);
   }
   for (const [until, ids] of sleeping) {
-    await db.from("tracked_items").update({ next_check_at: until }).in("id", ids);
+    await db.from("tracked_items").update({ next_check_at: until }).in(
+      "id",
+      ids,
+    );
   }
   const history = await loadHistory(db, due.map((i) => i.id));
 
@@ -324,13 +439,25 @@ async function checkDueItems(db: Db, settings: Settings, owners: Map<string, Own
       await db.from("tracked_items").update({
         last_checked_at: iso(),
         last_error: errorText(e),
-        next_check_at: iso(new Date(Date.now() + Math.max(settings.normal, 60) * 1000)),
+        next_check_at: iso(
+          new Date(Date.now() + Math.max(settings.normal, 60) * 1000),
+        ),
       }).in("id", rows.map((r) => r.id));
       return;
     }
-    await Promise.all(rows.map((item) =>
-      applyResult(db, item, product, owners.get(item.user_id), history.get(item.id), settings, stats)
-    ));
+    await Promise.all(
+      rows.map((item) =>
+        applyResult(
+          db,
+          item,
+          product,
+          owners.get(item.user_id),
+          history.get(item.id),
+          settings,
+          stats,
+        )
+      ),
+    );
   });
   return stats;
 }
@@ -346,11 +473,17 @@ async function applyResult(
 ) {
   const now = new Date();
   const color = pickColor(product, item.color_id);
-  const sizes: StoredSize[] = (color?.sizes ?? []).map((s) => ({ name: s.name, availability: s.availability }));
+  const sizes: StoredSize[] = (color?.sizes ?? []).map((s) => ({
+    name: s.name,
+    availability: s.availability,
+  }));
   const price = color?.price ?? null;
   // First check of a new product: pick the user's own sizes if they asked for that.
   let wanted: string[] | undefined;
-  if (item.sizes.length === 0 && item.wanted_sizes.length === 0 && owner?.autoSizes) {
+  if (
+    item.sizes.length === 0 && item.wanted_sizes.length === 0 &&
+    owner?.autoSizes
+  ) {
     const matched = matchMySizes(sizes.map((s) => s.name), owner.mine);
     if (matched.length) {
       wanted = matched;
@@ -360,7 +493,12 @@ async function applyResult(
   const { cameIn, wentOut, comingSoon } = diffSizes(item, sizes);
 
   const lastSoldOut = wentOut.length ? now : history?.lastSoldOut ?? null;
-  const hot = hotReason(wantedComingSoon(item.wanted_sizes, sizes), lastSoldOut, history?.restockHours ?? new Set(), now);
+  const hot = hotReason(
+    wantedComingSoon(item.wanted_sizes, sizes),
+    lastSoldOut,
+    history?.restockHours ?? new Set(),
+    now,
+  );
   if (hot) stats.hot++;
 
   await db.from("tracked_items").update({
@@ -377,13 +515,20 @@ async function applyResult(
     last_ok_at: iso(now),
     last_error: null,
     hot_reason: hot,
-    next_check_at: iso(new Date(now.getTime() + intervalFor(item, hot !== null, settings) * 1000)),
+    next_check_at: iso(
+      new Date(
+        now.getTime() + intervalFor(item, hot !== null, settings) * 1000,
+      ),
+    ),
   }).eq("id", item.id);
   stats.checked++;
 
   if (wentOut.length) {
     await db.from("stock_events").update({ ended_at: iso(now) })
-      .eq("item_id", item.id).eq("kind", "in_stock").is("ended_at", null).in("size_name", wentOut);
+      .eq("item_id", item.id).eq("kind", "in_stock").is("ended_at", null).in(
+        "size_name",
+        wentOut,
+      );
   }
 
   const link = colorUrl(product.url, color?.id ?? null);
@@ -399,18 +544,27 @@ async function applyResult(
   };
   const head = `${brandName(product.brand)}: ${product.name}`;
   const colorPart = color ? ` · ${color.name}` : "";
-  const events: { kind: string; sizes: string[]; old_price?: number | null; note: Notification | null }[] = [];
+  const events: {
+    kind: string;
+    sizes: string[];
+    old_price?: number | null;
+    note: Notification | null;
+  }[] = [];
 
   if (cameIn.length) {
     stats.cameIn += cameIn.length;
-    const low = sizes.filter((s) => cameIn.includes(s.name) && s.availability === "low_on_stock").length > 0;
+    const low = sizes.filter((s) =>
+      cameIn.includes(s.name) && s.availability === "low_on_stock"
+    ).length > 0;
     events.push({
       kind: "in_stock",
       sizes: cameIn,
       note: {
         topic: "",
         title: `🟢 ${cameIn.join(", ")} stokta! ${head}`,
-        message: `${money(price, product.currency)}${colorPart}${low ? " · Az kaldı, hızlı ol!" : ""}`,
+        message: `${money(price, product.currency)}${colorPart}${
+          low ? " · Az kaldı, hızlı ol!" : ""
+        }`,
         priority: 5,
         tags: ["shopping_bags"],
       },
@@ -423,7 +577,8 @@ async function applyResult(
       note: {
         topic: "",
         title: `⏳ Hazır ol: ${comingSoon.join(", ")} yakında geliyor`,
-        message: `${head}${colorPart}. Bu ürün artık daha sık kontrol ediliyor.`,
+        message:
+          `${head}${colorPart}. Bu ürün artık daha sık kontrol ediliyor.`,
         priority: 4,
         tags: ["hourglass"],
       },
@@ -437,7 +592,9 @@ async function applyResult(
       note: {
         topic: "",
         title: `🏷️ Fiyat düştü: ${head}`,
-        message: `${money(item.price, product.currency)} → ${money(price, product.currency)}${colorPart}`,
+        message: `${money(item.price, product.currency)} → ${
+          money(price, product.currency)
+        }${colorPart}`,
         priority: 4,
         tags: ["label"],
       },
@@ -449,7 +606,12 @@ async function applyResult(
     const topic = owner?.topic;
     if (topic && ev.note) {
       try {
-        await sendNtfy({ ...ev.note, topic, click: link, imageUrl: color?.imageUrl });
+        await sendNtfy({
+          ...ev.note,
+          topic,
+          click: link,
+          imageUrl: color?.imageUrl,
+        });
         notified = true;
       } catch (e) {
         console.error("ntfy failed", item.id, errorText(e));
@@ -467,7 +629,10 @@ async function applyResult(
 
 /** Warn every user (at most hourly) when some items could not be read for a while. */
 async function alertIfFailing(db: Db, settings: Settings) {
-  if (settings.lastHealthAlert && Date.now() - settings.lastHealthAlert.getTime() < 3_600_000) return;
+  if (
+    settings.lastHealthAlert &&
+    Date.now() - settings.lastHealthAlert.getTime() < 3_600_000
+  ) return;
   const cutoff = iso(new Date(Date.now() - FAILING_ALERT_MINUTES * 60_000));
   const { data: failing } = await db.from("tracked_items")
     .select("name, last_error")
@@ -477,52 +642,78 @@ async function alertIfFailing(db: Db, settings: Settings) {
     .limit(20);
   if (!failing?.length) return;
 
-  await db.from("app_settings").update({ last_health_alert_at: iso() }).eq("id", 1);
+  await db.from("app_settings").update({ last_health_alert_at: iso() }).eq(
+    "id",
+    1,
+  );
   const { data: profiles } = await db.from("profiles").select("ntfy_topic");
   const sample = failing.slice(0, 3).map((f) => f.name ?? "ürün").join(", ");
-  await Promise.all((profiles ?? []).filter((p) => p.ntfy_topic).map((p) =>
-    sendNtfy({
-      topic: p.ntfy_topic!,
-      title: "⚠️ Stok Takip: bazı ürünler kontrol edilemiyor",
-      message: `${failing.length} ürün ${FAILING_ALERT_MINUTES} dakikadır okunamıyor (${sample}). Hata: ${
-        failing[0].last_error
-      }`,
-      priority: 4,
-      tags: ["warning"],
-    }).catch((e) => console.error("ntfy failed", errorText(e)))
-  ));
+  await Promise.all(
+    (profiles ?? []).filter((p) => p.ntfy_topic).map((p) =>
+      sendNtfy({
+        topic: p.ntfy_topic!,
+        title: "⚠️ Stok Takip: bazı ürünler kontrol edilemiyor",
+        message:
+          `${failing.length} ürün ${FAILING_ALERT_MINUTES} dakikadır okunamıyor (${sample}). Hata: ${
+            failing[0].last_error
+          }`,
+        priority: 4,
+        tags: ["warning"],
+      }).catch((e) => console.error("ntfy failed", errorText(e)))
+    ),
+  );
 }
 
 Deno.serve(async (req) => {
   const secret = Deno.env.get("CRON_SECRET");
-  if (!secret || req.headers.get("x-cron-secret") !== secret) return json({ error: "unauthorized" }, 401);
+  if (!secret || req.headers.get("x-cron-secret") !== secret) {
+    return json({ error: "unauthorized" }, 401);
+  }
 
-  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-    auth: { persistSession: false },
-  });
+  const db = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    {
+      auth: { persistSession: false },
+    },
+  );
   const started = new Date();
   let result: Stats & { synced: number } | null = null;
   let error: string | null = null;
   try {
     const settings = await loadSettings(db);
-    if (settings.paused) return json({ skipped: "paused" });
     if (settings.backoffUntil && settings.backoffUntil > started) {
       return json({ skipped: "backoff", until: iso(settings.backoffUntil) });
     }
     const owners = await loadOwners(db);
-    await planLoad(db, settings);
-    const stats: Stats = { checked: 0, failed: 0, cameIn: 0, hot: 0, blocked: null };
-    const synced = await refreshLists(db, settings, owners, stats);
-    // Items left due (single products, or list items the list response missed).
-    if (!stats.blocked) await checkDueItems(db, settings, owners, stats);
-    result = { synced, ...stats };
+    const stats: Stats = {
+      checked: 0,
+      failed: 0,
+      cameIn: 0,
+      hot: 0,
+      blocked: null,
+    };
+    if (settings.paused) {
+      // Tracking is off, but a newly added list is still read once so its
+      // products show up; regular checks start when tracking is switched on.
+      const synced = await refreshLists(db, settings, owners, stats, true);
+      if (!synced && !stats.failed) return json({ skipped: "paused" });
+      result = { synced, ...stats };
+    } else {
+      await planLoad(db, settings);
+      const synced = await refreshLists(db, settings, owners, stats);
+      // Items left due (single products, or list items the list response missed).
+      if (!stats.blocked) await checkDueItems(db, settings, owners, stats);
+      result = { synced, ...stats };
+    }
     if (result.blocked) {
       // Stop everything for a while; hammering a block can turn it into a long ban.
       await db.from("app_settings").update({
         backoff_until: iso(new Date(Date.now() + BACKOFF_MINUTES * 60_000)),
         backoff_reason: result.blocked,
       }).eq("id", 1);
-      error = `Engellendi, kontroller ${BACKOFF_MINUTES} dk durduruldu: ${result.blocked}`;
+      error =
+        `Engellendi, kontroller ${BACKOFF_MINUTES} dk durduruldu: ${result.blocked}`;
     }
     await alertIfFailing(db, settings);
   } catch (e) {
@@ -542,7 +733,10 @@ Deno.serve(async (req) => {
         came_in: result?.cameIn ?? 0,
         error,
       }),
-      db.from("check_runs").delete().lt("started_at", iso(new Date(Date.now() - 86_400_000))),
+      db.from("check_runs").delete().lt(
+        "started_at",
+        iso(new Date(Date.now() - 86_400_000)),
+      ),
     ]);
   }
   return error ? json({ error, ms }, 500) : json({ ...result, ms });

@@ -209,9 +209,11 @@ struct WatchlistGroup: View {
             VStack(spacing: 8) {
                 if items.isEmpty {
                     Card {
-                        Text(list.lastError ?? "Liste okunuyor…")
+                        Text(list.lastError ?? (store.isPaused
+                            ? "Takip kapalı. Liste, Ayarlar'dan takibi açınca okunur."
+                            : "Liste okunuyor…"))
                             .font(.caption)
-                            .foregroundStyle(list.lastError == nil ? Color.secondary : Palette.warning)
+                            .foregroundStyle(list.lastError == nil && !store.isPaused ? Color.secondary : Palette.warning)
                     }
                 }
                 ForEach(shown) { item in
