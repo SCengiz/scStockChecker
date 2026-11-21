@@ -223,6 +223,14 @@ struct WatchlistGroup: View {
                 }
             }
         }
+        // One grey frame around the whole list so its products read as a group.
+        .padding(10)
+        .padding(.top, 2)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1.5)
+        )
     }
 }
 
