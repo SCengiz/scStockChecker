@@ -41,6 +41,12 @@ export function parseZaraProduct(json: Json, pageUrl: URL): ProductInfo {
   const product = json?.product;
   if (!product?.detail?.colors) throw new BrandError("Zara response has no product data");
   const m = pageUrl.pathname.match(PRODUCT_PATH);
+  return productInfo(product, pageUrl, json?.docInfo?.currency ?? (m?.[1] === "tr" ? "TRY" : null));
+}
+
+/** Product object as found on product pages and inside shared lists. */
+function productInfo(product: Json, pageUrl: URL, currency: string | null): ProductInfo {
+  const m = pageUrl.pathname.match(PRODUCT_PATH);
   const canonical = m ? `${pageUrl.origin}${pageUrl.pathname}` : pageUrl.toString();
 
   const colors: ColorInfo[] = product.detail.colors.map((c: Json) => ({
@@ -61,7 +67,7 @@ export function parseZaraProduct(json: Json, pageUrl: URL): ProductInfo {
     externalId: String(product.id),
     name: String(product.name ?? ""),
     url: canonical,
-    currency: json?.docInfo?.currency ?? (m?.[1] === "tr" ? "TRY" : null),
+    currency,
     colors,
   };
 }
@@ -116,10 +122,20 @@ export function parseZaraWishlist(json: Json, cc: string, lang: string): Wishlis
     if (!keyword || !seoId) continue;
     // The list stores one colour per entry; its productId is the ?v1= colour id.
     const colorId = it?.product?.productId ?? p?.seo?.discernProductId ?? null;
-    items.push({
-      url: `https://www.zara.com/${cc}/${lang}/${keyword}-p${seoId}.html`,
-      colorId: colorId == null ? null : String(colorId),
-    });
+    const url = `https://www.zara.com/${cc}/${lang}/${keyword}-p${seoId}.html`;
+    // The list carries each product's colours and size stock, so one list request
+    // can stand in for a product request per item.
+    let product: ProductInfo | undefined;
+    try {
+      if (p?.detail?.colors) product = productInfo(p, new URL(url), json?.docInfo?.currency ?? (cc === "tr" ? "TRY" : null));
+    } catch { /* fall back to a product request */ }
+    items.push({ url, colorId: colorId == null ? null : String(colorId), product });
   }
-  return { brand: "zara", name: wishlist.name ?? null, items };
+  const total = Number(wishlist.totalNumberOfItems);
+  return {
+    brand: "zara",
+    name: wishlist.name ?? null,
+    items,
+    complete: !Number.isFinite(total) || wishlist.items.length >= total,
+  };
 }

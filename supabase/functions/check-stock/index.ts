@@ -1,5 +1,6 @@
-// Called by pg_cron every 10 s while something is due. Syncs favourites lists
-// into tracked items, checks the items whose next_check_at has come, records
+// Called by pg_cron every 10 s while something is due. Fetches each due
+// favourites list once (syncing and checking all its items from that one
+// response), then checks the remaining items whose next_check_at has come, records
 // stock changes (in stock / sold out / coming soon / price drop), notifies via
 // ntfy, and schedules each item's next check from its frequency group
 // (check_tiers); with auto_priority, "hot" items get the Öncelikli rate.
@@ -131,14 +132,15 @@ function intervalFor(item: Item, hot: boolean, s: Settings): number {
 /**
  * Work out how much to stretch intervals so that all active items together stay
  * under MAX_REQUESTS_PER_MINUTE. Products tracked several times count once
- * (at their fastest rate). Saves the result so the app can show it.
+ * (at their fastest rate), and so does each favourites list. Saves the result so the app can show it.
  */
 async function planLoad(db: Db, s: Settings): Promise<void> {
   const { data } = await db.from("tracked_items")
-    .select("url, color_id, tier_id, auto_priority, hot_reason").eq("active", true);
+    .select("url, color_id, watchlist_id, tier_id, auto_priority, hot_reason").eq("active", true);
   const fastest = new Map<string, number>();
   for (const it of data ?? []) {
-    const key = colorUrl(it.url, it.color_id);
+    // A favourites list is one request for all its items, at its fastest item's rate.
+    const key = it.watchlist_id ? `list:${it.watchlist_id}` : colorUrl(it.url, it.color_id);
     const iv = rawInterval(it, it.hot_reason != null, s);
     fastest.set(key, Math.min(fastest.get(key) ?? Infinity, iv));
   }
@@ -168,18 +170,38 @@ function isBlocked(e: unknown): boolean {
   return e instanceof BrandError && (e.status === 403 || e.status === 429);
 }
 
-async function syncWatchlists(db: Db, owners: Map<string, Owner>): Promise<number> {
-  const due = iso(new Date(Date.now() - WATCHLIST_SYNC_MINUTES * 60_000));
-  const { data: lists, error } = await db
-    .from("watchlists")
-    .select("id, user_id, url, wanted_sizes")
-    .or(`last_synced_at.is.null,last_synced_at.lt.${due}`);
+const ITEM_COLUMNS = "id, user_id, brand, url, color_id, wanted_sizes, sizes, price, last_ok_at, tier_id, auto_priority";
+
+/**
+ * Favourites lists are fetched with one request that also carries every item's
+ * size stock. A list is fetched when one of its active items is due (or every
+ * WATCHLIST_SYNC_MINUTES to pick up additions); the request syncs the items and
+ * checks all of them at once. Items the list response does not cover stay due
+ * and are fetched one by one afterwards.
+ */
+async function refreshLists(
+  db: Db,
+  settings: Settings,
+  owners: Map<string, Owner>,
+  stats: Stats,
+): Promise<number> {
+  const syncDue = iso(new Date(Date.now() - WATCHLIST_SYNC_MINUTES * 60_000));
+  const [{ data: lists, error }, { data: dueRows, error: e0 }] = await Promise.all([
+    db.from("watchlists").select("id, user_id, url, wanted_sizes, last_synced_at"),
+    db.from("tracked_items").select("watchlist_id").eq("active", true).not("watchlist_id", "is", null)
+      .or(`next_check_at.is.null,next_check_at.lte.${iso(new Date(Date.now() + 2000))}`),
+  ]);
   if (error) throw error;
+  if (e0) throw e0;
+  const hasDue = new Set((dueRows ?? []).map((r) => r.watchlist_id));
+  const due = (lists ?? []).filter((l) =>
+    // No requests at all for users in their quiet hours.
+    !owners.get(l.user_id)?.quietUntil &&
+    (hasDue.has(l.id) || !l.last_synced_at || l.last_synced_at < syncDue)
+  );
 
   let synced = 0;
-  // No requests at all for users in their quiet hours.
-  const awake = (lists ?? []).filter((l) => !owners.get(l.user_id)?.quietUntil);
-  await mapLimit(awake, CONCURRENCY, async (list) => {
+  await mapLimit(due, CONCURRENCY, async (list) => {
     try {
       const { adapter, url } = resolveAdapter(list.url);
       const wishlist = await adapter.fetchWishlist(url);
@@ -200,7 +222,8 @@ async function syncWatchlists(db: Db, owners: Map<string, Owner>): Promise<numbe
           wanted_sizes: list.wanted_sizes,
         }));
       // The list mirrors the brand list exactly; "bought" only stops tracking.
-      const gone = (current ?? [])
+      // When the brand sent only part of the list, nothing is removed.
+      const gone = wishlist.complete === false ? [] : (current ?? [])
         .filter((r) => !keep.has(itemKey(r.url, r.color_id))).map((r) => r.id);
 
       if (fresh.length) {
@@ -216,8 +239,28 @@ async function syncWatchlists(db: Db, owners: Map<string, Owner>): Promise<numbe
         ...(changed ? { last_added: fresh.length, last_removed: gone.length, last_changed_at: iso() } : {}),
       }).eq("id", list.id);
       synced++;
+
+      // Check every active item of the list from the same response.
+      const products = new Map(wishlist.items.filter((it) => it.product).map((it) => [itemKey(it.url, it.colorId), it.product!]));
+      const { data: rows } = await db.from("tracked_items").select(ITEM_COLUMNS)
+        .eq("watchlist_id", list.id).eq("active", true);
+      const covered = ((rows ?? []) as Item[]).filter((r) => products.has(itemKey(r.url, r.color_id)));
+      const history = await loadHistory(db, covered.map((r) => r.id));
+      const owner = owners.get(list.user_id);
+      await mapLimit(covered, CONCURRENCY, (item) =>
+        applyResult(db, item, products.get(itemKey(item.url, item.color_id))!, owner, history.get(item.id), settings, stats)
+      );
     } catch (e) {
+      if (isBlocked(e)) stats.blocked = errorText(e);
       await db.from("watchlists").update({ last_synced_at: iso(), last_error: errorText(e) }).eq("id", list.id);
+      // Do not fall back to one request per item: that is exactly the load lists save.
+      await db.from("tracked_items").update({
+        last_checked_at: iso(),
+        last_error: errorText(e),
+        next_check_at: iso(new Date(Date.now() + Math.max(settings.normal, 60) * 1000)),
+      }).eq("watchlist_id", list.id).eq("active", true)
+        .or(`next_check_at.is.null,next_check_at.lte.${iso(new Date(Date.now() + 2000))}`);
+      stats.failed++;
     }
   });
   return synced;
@@ -241,9 +284,9 @@ async function loadHistory(db: Db, itemIds: string[]): Promise<Map<string, Histo
   return history;
 }
 
-async function checkDueItems(db: Db, settings: Settings, owners: Map<string, Owner>): Promise<Stats> {
+async function checkDueItems(db: Db, settings: Settings, owners: Map<string, Owner>, stats: Stats): Promise<Stats> {
   const { data: items, error } = await db.from("tracked_items")
-    .select("id, user_id, brand, url, color_id, wanted_sizes, sizes, price, last_ok_at, tier_id, auto_priority")
+    .select(ITEM_COLUMNS)
     .eq("active", true)
     .or(`next_check_at.is.null,next_check_at.lte.${iso(new Date(Date.now() + 2000))}`);
   if (error) throw error;
@@ -269,7 +312,6 @@ async function checkDueItems(db: Db, settings: Settings, owners: Map<string, Own
     groups.set(key, [...(groups.get(key) ?? []), it]);
   }
 
-  const stats: Stats = { checked: 0, failed: 0, cameIn: 0, hot: 0, blocked: null };
   await mapLimit([...groups.entries()], CONCURRENCY, async ([url, rows]) => {
     let product: ProductInfo;
     try {
@@ -468,9 +510,12 @@ Deno.serve(async (req) => {
       return json({ skipped: "backoff", until: iso(settings.backoffUntil) });
     }
     const owners = await loadOwners(db);
-    const synced = await syncWatchlists(db, owners);
     await planLoad(db, settings);
-    result = { synced, ...(await checkDueItems(db, settings, owners)) };
+    const stats: Stats = { checked: 0, failed: 0, cameIn: 0, hot: 0, blocked: null };
+    const synced = await refreshLists(db, settings, owners, stats);
+    // Items left due (single products, or list items the list response missed).
+    if (!stats.blocked) await checkDueItems(db, settings, owners, stats);
+    result = { synced, ...stats };
     if (result.blocked) {
       // Stop everything for a while; hammering a block can turn it into a long ban.
       await db.from("app_settings").update({

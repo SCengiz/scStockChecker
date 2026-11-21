@@ -81,7 +81,8 @@ final class Store {
             var hot = hotInterval
             if let override, override.tierId == priorityTier?.id { hot = override.seconds }
             let iv = item.hotReason != nil && item.autoPriority ? min(base, hot) : base
-            let key = item.productURL?.absoluteString ?? item.url
+            // A whole favourites list is checked with one request.
+            let key = item.watchlistId.map { "list:\($0)" } ?? item.productURL?.absoluteString ?? item.url
             fastest[key] = min(fastest[key] ?? .max, iv)
         }
         return fastest.values.reduce(0) { $0 + 60 / Double(max($1, 1)) }

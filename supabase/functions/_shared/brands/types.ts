@@ -34,7 +34,9 @@ export interface WishlistInfo {
   brand: string;
   name: string | null;
   /** Product page URLs found in the list, each optionally pinned to a color. */
-  items: { url: string; colorId: string | null }[];
+  items: { url: string; colorId: string | null; product?: ProductInfo }[];
+  /** False when the brand returned only part of the list (deletions are then skipped). */
+  complete?: boolean;
 }
 
 export interface BrandAdapter {
