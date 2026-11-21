@@ -15,6 +15,7 @@ struct ItemDetailView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header(item)
                     sizes(item)
+                    TargetPriceCard(item: item)
                     frequency(item)
                     history(item)
                     settings(item)
@@ -284,5 +285,70 @@ struct SizeToggle: View {
             }
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// "Hedef fiyat": price drops notify only once the price reaches this.
+private struct TargetPriceCard: View {
+    @Environment(Store.self) private var store
+    let item: TrackedItem
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle("Fiyat bildirimi")
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("Hedef fiyat", systemImage: "target")
+                        Spacer()
+                        TextField("Yok", text: $text)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .focused($focused)
+                            .frame(maxWidth: 110)
+                        Text(symbol).foregroundStyle(.secondary)
+                    }
+                    Text(hint)
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let target = item.targetPrice, let price = item.price, price <= target {
+                        Label("Şu an zaten hedefin altında", systemImage: "checkmark.seal.fill")
+                            .font(.caption.weight(.medium)).foregroundStyle(Palette.inStock)
+                    }
+                }
+            }
+        }
+        .onAppear { text = item.targetPrice.map(Self.format) ?? "" }
+        .onChange(of: focused) { if !focused { save() } }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                if focused {
+                    if item.targetPrice != nil { Button("Kaldır") { text = ""; focused = false } }
+                    Spacer()
+                    Button("Tamam") { focused = false }
+                }
+            }
+        }
+    }
+
+    private var symbol: String { item.currency == "TRY" || item.currency == nil ? "TL" : item.currency! }
+
+    private var hint: String {
+        item.targetPrice == nil
+            ? "Boşken her fiyat düşüşünde bildirim gelir. Bir tutar yazarsan sadece fiyat o tutara inince haber veririm."
+            : "Fiyat bu tutara ya da altına inince bildirim gelir. Daha küçük düşüşler sessizce geçmişe yazılır."
+    }
+
+    private func save() {
+        let cleaned = text.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+        let value = Double(cleaned).flatMap { $0 > 0 ? $0 : nil }
+        text = value.map(Self.format) ?? ""
+        guard value != item.targetPrice else { return }
+        Task { try? await store.setTargetPrice(value, item: item) }
+    }
+
+    private static func format(_ v: Double) -> String {
+        v.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "tr_TR")))
     }
 }

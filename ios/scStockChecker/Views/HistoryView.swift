@@ -15,7 +15,7 @@ struct HistoryView: View {
         func matches(_ kind: StockEvent.Kind) -> Bool {
             switch self {
             case .all: true
-            case .inStock: kind == .inStock
+            case .inStock: kind == .inStock || kind == .lowStock
             case .comingSoon: kind == .comingSoon
             case .priceDrop: kind == .priceDrop
             }
@@ -112,6 +112,8 @@ private struct EventRow: View {
         case .inStock: "\(size) stoğa girdi"
         case .comingSoon: "\(size) yakında geliyor"
         case .priceDrop: "Fiyat düştü"
+        case .lowStock: "\(size) az kaldı"
+        case .other: "Güncelleme"
         }
     }
 
@@ -120,6 +122,8 @@ private struct EventRow: View {
         case .inStock: Palette.inStock
         case .comingSoon: Palette.soon
         case .priceDrop: Palette.priority
+        case .lowStock: .orange
+        case .other: .secondary
         }
     }
 
@@ -143,6 +147,10 @@ private struct EventRow: View {
             if let old = formatPrice(event.oldPrice, "TRY"), let new = formatPrice(event.price, "TRY") {
                 Text("\(old) → \(new)").font(.caption.weight(.medium))
             }
+        case .lowStock:
+            Text("Tükenmek üzereydi").font(.caption).foregroundStyle(.secondary)
+        case .other:
+            EmptyView()
         }
     }
 

@@ -11,6 +11,9 @@ export interface Message {
   priority?: number;
   /** Groups notifications of one product. */
   threadId?: string;
+  /** Tracked item; adds the "Zara'da aç" / "Aldım" buttons. */
+  itemId?: string;
+  test?: boolean;
 }
 
 /** True when at least one iPhone accepted the message. */
@@ -29,6 +32,8 @@ export async function notifyUser(
     url: m.url,
     timeSensitive: (m.priority ?? 4) >= 5,
     threadId: m.threadId,
+    itemId: m.itemId,
+    test: m.test,
   };
   const results = await Promise.all(
     (devices ?? []).map((d) =>

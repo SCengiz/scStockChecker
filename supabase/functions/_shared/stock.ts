@@ -36,8 +36,8 @@ function availableWanted(wanted: string[], sizes: StoredSize[]): Set<string> {
 export function diffSizes(
   item: Pick<ItemRow, "wanted_sizes" | "sizes">,
   next: StoredSize[],
-): { cameIn: string[]; wentOut: string[]; comingSoon: string[] } {
-  if (item.sizes.length === 0) return { cameIn: [], wentOut: [], comingSoon: [] };
+): { cameIn: string[]; wentOut: string[]; comingSoon: string[]; wentLow: string[] } {
+  if (item.sizes.length === 0) return { cameIn: [], wentOut: [], comingSoon: [], wentLow: [] };
   const before = availableWanted(item.wanted_sizes, item.sizes);
   const after = availableWanted(item.wanted_sizes, next);
   const prev = new Map(item.sizes.map((s) => [s.name, s.availability]));
@@ -47,6 +47,11 @@ export function diffSizes(
     comingSoon: next
       .filter((s) => s.availability === "coming_soon" && isWanted(item.wanted_sizes, s.name))
       .filter((s) => prev.get(s.name) === "out_of_stock")
+      .map((s) => s.name),
+    // Only for sizes the user picked; with "any size" this would be noise.
+    wentLow: item.wanted_sizes.length === 0 ? [] : next
+      .filter((s) => s.availability === "low_on_stock" && isWanted(item.wanted_sizes, s.name))
+      .filter((s) => prev.get(s.name) === "in_stock")
       .map((s) => s.name),
   };
 }

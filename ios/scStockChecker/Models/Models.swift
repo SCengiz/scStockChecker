@@ -44,6 +44,8 @@ struct TrackedItem: Codable, Identifiable, Hashable {
     let imageUrl: String?
     let price: Double?
     let currency: String?
+    /// Notify on a price drop only once the price reaches this (nil = any drop).
+    let targetPrice: Double?
     var wantedSizes: [String]
     let sizes: [StoredSize]
     var active: Bool
@@ -70,6 +72,7 @@ struct TrackedItem: Codable, Identifiable, Hashable {
         case colorName = "color_name"
         case imageUrl = "image_url"
         case wantedSizes = "wanted_sizes"
+        case targetPrice = "target_price"
         case lastCheckedAt = "last_checked_at"
         case lastError = "last_error"
     }
@@ -335,6 +338,14 @@ struct StockEvent: Codable, Identifiable, Hashable {
         case inStock = "in_stock"
         case comingSoon = "coming_soon"
         case priceDrop = "price_drop"
+        case lowStock = "low_stock"
+        /// A kind added on the server later; ignored by this version.
+        case other
+
+        init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Kind(rawValue: raw) ?? .other
+        }
     }
 
     let id: Int

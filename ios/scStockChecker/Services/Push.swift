@@ -48,7 +48,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        UNUserNotificationCenter.current().delegate = self
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        // Long-press buttons on stock notifications (the server sets category STOCK).
+        let open = UNNotificationAction(identifier: "OPEN", title: "Zara'da aç",
+                                        options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "bag.fill"))
+        let bought = UNNotificationAction(identifier: "BOUGHT", title: "Aldım, takibi bitir",
+                                          options: [], icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: "STOCK", actions: [open, bought], intentIdentifiers: []),
+        ])
         return true
     }
 
@@ -69,10 +78,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         [.banner, .list, .sound]
     }
 
-    /// Tapping a stock notification opens the product.
+    /// Tapping a stock notification (or "Zara'da aç") opens the product; "Aldım" stops tracking it.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let link = response.notification.request.content.userInfo["url"] as? String,
-              let url = URL(string: link) else { return }
+        let info = response.notification.request.content.userInfo
+        if response.actionIdentifier == "BOUGHT" {
+            guard info["test"] == nil, let raw = info["item_id"] as? String, let id = UUID(uuidString: raw) else { return }
+            try? await Store.markBought(true, itemId: id)
+            return
+        }
+        guard let link = info["url"] as? String, let url = URL(string: link) else { return }
         await MainActor.run { Push.shared.pendingURL = url }
     }
 }

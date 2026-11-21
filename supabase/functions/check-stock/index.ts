@@ -57,6 +57,7 @@ interface Settings {
 }
 interface Item extends ItemRow {
   price: number | null;
+  target_price: number | null;
   last_ok_at: string | null;
   tier_id: string | null;
   auto_priority: boolean;
@@ -224,7 +225,7 @@ function isBlocked(e: unknown): boolean {
 }
 
 const ITEM_COLUMNS =
-  "id, user_id, brand, url, color_id, wanted_sizes, sizes, price, last_ok_at, tier_id, auto_priority";
+  "id, user_id, brand, url, color_id, wanted_sizes, sizes, price, target_price, last_ok_at, tier_id, auto_priority";
 
 /**
  * Favourites lists are fetched with one request that also carries every item's
@@ -511,7 +512,7 @@ async function applyResult(
       item = { ...item, wanted_sizes: matched };
     }
   }
-  const { cameIn, wentOut, comingSoon } = diffSizes(item, sizes);
+  const { cameIn, wentOut, comingSoon, wentLow } = diffSizes(item, sizes);
 
   const lastSoldOut = wentOut.length ? now : history?.lastSoldOut ?? null;
   const hot = hotReason(
@@ -601,19 +602,30 @@ async function applyResult(
       },
     });
   }
-  if (item.price != null && price != null && price < item.price) {
+  if (wentLow.length) {
     events.push({
-      kind: "price_drop",
-      sizes: [""],
-      old_price: item.price,
+      kind: "low_stock",
+      sizes: wentLow,
       note: {
-        title: `🏷️ Fiyat düştü: ${head}`,
-        message: `${money(item.price, product.currency)} → ${
-          money(price, product.currency)
-        }${colorPart}`,
-        priority: 4,
+        title: `⚠️ ${wentLow.join(", ")} az kaldı! ${head}`,
+        message: `Bedenin tükenmek üzere. ${money(price, product.currency)}${colorPart}`,
+        priority: 5,
       },
     });
+  }
+  if (item.price != null && price != null && price < item.price) {
+    const target = item.target_price;
+    const pct = Math.round((1 - price / item.price) * 100);
+    const change = `${money(item.price, product.currency)} → ${
+      money(price, product.currency)
+    }${pct > 0 ? ` (%${pct} indirim)` : ""}${colorPart}`;
+    // With a target price, only the drop that reaches it is announced.
+    const note: Note | null = target == null
+      ? { title: `🏷️ Fiyat düştü: ${head}`, message: change, priority: 4 }
+      : price <= target && item.price > target
+      ? { title: `🎯 Hedef fiyata indi: ${head}`, message: change, priority: 5 }
+      : null;
+    events.push({ kind: "price_drop", sizes: [""], old_price: item.price, note });
   }
 
   for (const ev of events) {
@@ -624,6 +636,7 @@ async function applyResult(
         url: link,
         priority: ev.note.priority,
         threadId: item.id,
+        itemId: item.id,
       })
       : false;
     await db.from("stock_events").insert(ev.sizes.map((size) => ({

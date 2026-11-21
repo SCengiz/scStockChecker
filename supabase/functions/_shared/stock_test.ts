@@ -18,6 +18,7 @@ Deno.test("first check reports nothing", () => {
     cameIn: [],
     wentOut: [],
     comingSoon: [],
+    wentLow: [],
   });
 });
 
@@ -53,7 +54,7 @@ Deno.test("reports wanted sizes coming in and selling out", () => {
     { name: "M", availability: "low_on_stock" as const },
     { name: "L", availability: "out_of_stock" as const },
   ];
-  assertEquals(diffSizes(item, next), { cameIn: ["M"], wentOut: ["L"], comingSoon: [] });
+  assertEquals(diffSizes(item, next), { cameIn: ["M"], wentOut: ["L"], comingSoon: [], wentLow: [] });
 });
 
 Deno.test("coming_soon does not count as in stock", () => {
@@ -81,4 +82,12 @@ Deno.test("quiet hours wrap past midnight", () => {
   assertEquals(inQuietHours(12, 22, 7), false);
   // 02:30 Istanbul = 23:30 UTC; window ends 08:00 Istanbul = 05:00 UTC.
   assertEquals(quietEnd(new Date("2026-11-21T23:30:00Z"), 8).toISOString(), "2026-11-22T05:00:00.000Z");
+});
+
+Deno.test("diffSizes: a wanted size running low is reported once", () => {
+  const item = { wanted_sizes: ["M"], sizes: [{ name: "M", availability: "in_stock" as const }, { name: "L", availability: "in_stock" as const }] };
+  const next = [{ name: "M", availability: "low_on_stock" as const }, { name: "L", availability: "low_on_stock" as const }];
+  assertEquals(diffSizes(item, next).wentLow, ["M"]);
+  assertEquals(diffSizes({ ...item, sizes: next }, next).wentLow, []);
+  assertEquals(diffSizes({ ...item, wanted_sizes: [] }, next).wentLow, []);
 });

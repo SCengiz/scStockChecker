@@ -15,6 +15,10 @@ export interface Push {
   timeSensitive?: boolean;
   /** Groups notifications of one product. */
   threadId?: string;
+  /** Tracked item, for the notification's buttons ("Aldım"). */
+  itemId?: string;
+  /** Test notification: the app's "Aldım" button does nothing. */
+  test?: boolean;
 }
 
 export interface DeviceToken {
@@ -91,8 +95,12 @@ export async function sendPush(
       sound: "default",
       "thread-id": push.threadId,
       "interruption-level": push.timeSensitive ? "time-sensitive" : "active",
+      // Long-press buttons: "Zara'da aç" and "Aldım" (defined in the app).
+      ...(push.itemId ? { category: "STOCK" } : {}),
     },
     url: push.url,
+    item_id: push.itemId,
+    ...(push.test ? { test: true } : {}),
   };
   const res = await fetch(`https://${host}/3/device/${device.token}`, {
     method: "POST",

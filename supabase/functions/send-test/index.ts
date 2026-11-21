@@ -73,6 +73,8 @@ Deno.serve(async (req) => {
         url: colorUrl(item.url, item.color_id),
         priority: 5,
         threadId: item.id,
+        itemId: item.id,
+        test: true,
       }
       : {
         title: "🟢 M stokta! Zara: Örnek ürün",

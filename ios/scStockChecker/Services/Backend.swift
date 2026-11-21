@@ -383,6 +383,12 @@ final class Store {
 
     /// "Aldım": stop tracking and move to the bought list (or undo).
     func setBought(_ bought: Bool, item: TrackedItem) async throws {
+        try await Self.markBought(bought, itemId: item.id)
+        await reload()
+    }
+
+    /// Also used by the notification's "Aldım" button, without the app open.
+    nonisolated static func markBought(_ bought: Bool, itemId: UUID) async throws {
         struct Patch: Encodable {
             let bought_at: Date?; let active: Bool
             enum CodingKeys: String, CodingKey { case bought_at, active }
@@ -393,7 +399,21 @@ final class Store {
             }
         }
         try await supabase.from("tracked_items")
-            .update(Patch(bought_at: bought ? .now : nil, active: !bought)).eq("id", value: item.id).execute()
+            .update(Patch(bought_at: bought ? .now : nil, active: !bought)).eq("id", value: itemId).execute()
+    }
+
+    /// Hedef fiyat (nil clears it: any price drop notifies again).
+    func setTargetPrice(_ price: Double?, item: TrackedItem) async throws {
+        struct Patch: Encodable {
+            let target_price: Double?
+            enum CodingKeys: String, CodingKey { case target_price }
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(target_price, forKey: .target_price)   // writes null when nil
+            }
+        }
+        try await supabase.from("tracked_items")
+            .update(Patch(target_price: price)).eq("id", value: item.id).execute()
         await reload()
     }
 
