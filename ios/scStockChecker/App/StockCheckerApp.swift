@@ -66,12 +66,18 @@ struct MainTabView: View {
             Push.shared.pendingURL = nil
             openURL(url)
         }
+        // Live: the server pushes each finished check round; the screens update at once.
+        .task(id: scenePhase) {
+            guard scenePhase == .active, store.userId != nil else { return }
+            await store.live()
+        }
         // The server checks every 10-30 s; refresh while the app is open so new results show up quickly.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 await store.reload()
-                try? await Task.sleep(for: .seconds(10))
+                // Safety net when the live connection is down; otherwise live updates do the work.
+                try? await Task.sleep(for: .seconds(store.isLive ? 60 : 10))
             }
         }
     }

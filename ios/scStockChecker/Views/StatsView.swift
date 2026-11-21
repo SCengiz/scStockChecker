@@ -28,6 +28,9 @@ struct StatsView: View {
             .heroPage()
             .refreshable { await load() }
             .task { await load() }
+            .onChange(of: store.liveTick) {
+                Task { runs24h = await store.runBuckets(since: .now.addingTimeInterval(-86400), bucketSeconds: 3600) }
+            }
         }
     }
 

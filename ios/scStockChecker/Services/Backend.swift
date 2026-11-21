@@ -47,6 +47,10 @@ final class Store {
     var tiers: [CheckTier] = []
     var settings: AppSettings?
     var errorMessage: String?
+    /// Bumped after every live reload, so screens with their own data (Log charts) refresh too.
+    var liveTick = 0
+    /// True while the live connection to the server is up.
+    var isLive = false
 
     /// Most product requests per minute the server sends (same value as check-stock).
     static let requestBudget = 30.0
@@ -211,6 +215,41 @@ final class Store {
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Live updates: the server announces finished check rounds, stock events and
+    /// settings changes; the app reloads at once (changes arriving together are
+    /// merged into one reload). Runs until the task is cancelled.
+    func live() async {
+        let channel = supabase.channel("live-\(UUID().uuidString.prefix(8))")
+        let runs = channel.postgresChange(InsertAction.self, schema: "public", table: "check_runs")
+        let events = channel.postgresChange(AnyAction.self, schema: "public", table: "stock_events")
+        let settings = channel.postgresChange(UpdateAction.self, schema: "public", table: "app_settings")
+        do {
+            try await channel.subscribeWithError()
+        } catch {
+            return
+        }
+        isLive = true
+        defer { isLive = false }
+        await withTaskCancellationHandler {
+            let (signals, signal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { for await _ in runs { signal.yield() } }
+                group.addTask { for await _ in events { signal.yield() } }
+                group.addTask { for await _ in settings { signal.yield() } }
+                group.addTask { @MainActor in
+                    for await _ in signals {
+                        try? await Task.sleep(for: .milliseconds(400)) // let a burst settle
+                        await self.reload()
+                        self.liveTick += 1
+                    }
+                }
+                await group.waitForAll()
+            }
+        } onCancel: {
+            Task { await channel.unsubscribe() }
         }
     }
 

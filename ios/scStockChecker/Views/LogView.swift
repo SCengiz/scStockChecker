@@ -28,11 +28,13 @@ struct LogView: View {
             .heroPage()
             .refreshable { await refresh() }
             .task {
+                // Live updates drive the screen; this slow loop is only a safety net.
                 while !Task.isCancelled {
                     await refresh()
-                    try? await Task.sleep(for: .seconds(15))
+                    try? await Task.sleep(for: .seconds(60))
                 }
             }
+            .onChange(of: store.liveTick) { Task { await refresh() } }
             .onChange(of: range) { Task { await loadHistory() } }
         }
     }
