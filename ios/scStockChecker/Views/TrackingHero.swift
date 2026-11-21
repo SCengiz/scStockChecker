@@ -86,7 +86,7 @@ enum ItemFilter: String, CaseIterable, Identifiable {
     @MainActor
     func includes(_ item: TrackedItem, store: Store) -> Bool {
         if self == .bought { return item.isBought }
-        if item.isBought { return false }
+        if item.isBought && self != .all { return false }
         switch self {
         case .all, .bought: return true
         case .inStock: return !item.availableWanted.isEmpty

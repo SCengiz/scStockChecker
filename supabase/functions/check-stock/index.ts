@@ -184,7 +184,7 @@ async function syncWatchlists(db: Db, owners: Map<string, Owner>): Promise<numbe
       const { adapter, url } = resolveAdapter(list.url);
       const wishlist = await adapter.fetchWishlist(url);
       const { data: current, error: e1 } = await db
-        .from("tracked_items").select("id, url, color_id, bought_at").eq("watchlist_id", list.id);
+        .from("tracked_items").select("id, url, color_id").eq("watchlist_id", list.id);
       if (e1) throw e1;
 
       const have = new Set((current ?? []).map((r) => itemKey(r.url, r.color_id)));
@@ -199,9 +199,9 @@ async function syncWatchlists(db: Db, owners: Map<string, Owner>): Promise<numbe
           color_id: it.colorId,
           wanted_sizes: list.wanted_sizes,
         }));
-      // Bought items stay (they are history now), even after leaving the list.
+      // The list mirrors the brand list exactly; "bought" only stops tracking.
       const gone = (current ?? [])
-        .filter((r) => !r.bought_at && !keep.has(itemKey(r.url, r.color_id))).map((r) => r.id);
+        .filter((r) => !keep.has(itemKey(r.url, r.color_id))).map((r) => r.id);
 
       if (fresh.length) {
         const { error: e2 } = await db.from("tracked_items").insert(fresh);
