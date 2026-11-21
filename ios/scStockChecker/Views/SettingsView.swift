@@ -25,15 +25,7 @@ struct SettingsView: View {
                     ) {
                         EmptyView()
                     } content: {
-                        let loadPct = Int((store.estimatedLoad() / Store.requestBudget * 100).rounded())
-                        let daysLeft = AppExpiry.date.map { max(0, Int(ceil($0.timeIntervalSinceNow / 86400))) }
-                        HeroStats(stats: [
-                            .init(value: "%\(loadPct)", label: "Yük",
-                                  color: LoadLevel(ratio: Double(loadPct) / 100).color),
-                            .init(value: "\(store.tiers.count)", label: "Sıklık grubu"),
-                            .init(value: daysLeft.map { "\($0)" } ?? "—", label: "Gün kaldı",
-                                  color: (daysLeft ?? 7) <= 1 ? Palette.soldOut : (daysLeft ?? 7) <= 2 ? Palette.warning : .primary),
-                        ])
+                        EmptyView()
                     } decoration: {
                         Image(systemName: "gearshape.2.fill")
                             .font(.system(size: 54)).foregroundStyle(Palette.priority.opacity(0.12))

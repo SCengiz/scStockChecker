@@ -45,6 +45,8 @@ struct MainTabView: View {
                 .tabItem { Label("Takip", systemImage: "bag") }
             LogView()
                 .tabItem { Label("Log", systemImage: "waveform.path.ecg") }
+            StatsView()
+                .tabItem { Label("İstatistik", systemImage: "chart.bar.xaxis") }
             SettingsView()
                 .tabItem { Label("Ayarlar", systemImage: "gearshape") }
         }
