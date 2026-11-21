@@ -121,20 +121,7 @@ struct ItemCard: View {
     var body: some View {
         Card(padding: 12) {
             HStack(alignment: .top, spacing: 14) {
-                ProductImage(url: item.imageUrl)
-                    .frame(width: 84, height: 126)
-                    .overlay(alignment: .bottom) {
-                        if item.stockState != .unknown {
-                            Text(item.stockState == .wantedInStock ? "STOKTA" : item.stockState == .wantedComingSoon ? "YAKINDA"
-                                 : item.stockState == .soldOut ? "TÜKENDİ" : "BAŞKA BEDEN")
-                                .font(.system(size: 9, weight: .heavy)).tracking(0.8)
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity).padding(.vertical, 4)
-                                .background(item.stockState.color.gradient)
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .saturation(item.active ? 1 : 0)
+                RibbonImage(item: item, width: 84, height: 126)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(item.brand.brandDisplayName.uppercased())
                         .font(.caption2.weight(.bold)).tracking(1).foregroundStyle(.secondary)
@@ -185,14 +172,6 @@ struct WatchlistGroup: View {
 
     private var shown: [TrackedItem] { showAll ? items : Array(items.prefix(Self.previewCount)) }
 
-    /// The list's frame shows its best item state, so a list with something in stock stands out.
-    private var groupState: TrackedItem.StockState {
-        let states = items.map(\.stockState)
-        for state in [TrackedItem.StockState.wantedInStock, .wantedComingSoon, .otherSizesInStock, .soldOut]
-        where states.contains(where: { $0 == state }) { return state }
-        return .unknown
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(list.name ?? "\(list.brand.brandDisplayName) listesi") {
@@ -210,67 +189,109 @@ struct WatchlistGroup: View {
                     }
                 }
             }
-            Card(padding: 0) {
-                VStack(spacing: 0) {
-                    if items.isEmpty {
+            VStack(spacing: 8) {
+                if items.isEmpty {
+                    Card {
                         Text(list.lastError ?? "Liste okunuyor…")
                             .font(.caption)
                             .foregroundStyle(list.lastError == nil ? Color.secondary : Palette.warning)
-                            .padding(14)
-                    }
-                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
-                        NavigationLink(value: item) { CompactItemRow(item: item) }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                if let url = item.productURL { Link("Mağazada aç", destination: url) }
-                                Button(item.active ? "Takibi durdur" : "Takibi başlat",
-                                       systemImage: item.active ? "pause.circle" : "play.circle") {
-                                    Task { try? await store.setActive(item: item, !item.active) }
-                                }
-                                TierMenuItems(itemIds: [item.id])
-                            }
-                        if index < shown.count - 1 { Divider().padding(.leading, 60) }
-                    }
-                    if items.count > Self.previewCount {
-                        Divider()
-                        Button {
-                            withAnimation(.snappy) { showAll.toggle() }
-                        } label: {
-                            Label(showAll ? "Daha az göster" : "Tümünü göster (\(items.count - Self.previewCount) ürün daha)",
-                                  systemImage: showAll ? "chevron.up" : "chevron.down")
-                                .font(.footnote.weight(.semibold))
-                                .frame(maxWidth: .infinity).padding(.vertical, 11)
-                        }
-                        .buttonStyle(.plain).foregroundStyle(Color.accentColor)
                     }
                 }
+                ForEach(shown) { item in
+                    NavigationLink(value: item) { CompactItemRow(item: item) }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            if let url = item.productURL { Link("Mağazada aç", destination: url) }
+                            Button(item.active ? "Takibi durdur" : "Takibi başlat",
+                                   systemImage: item.active ? "pause.circle" : "play.circle") {
+                                Task { try? await store.setActive(item: item, !item.active) }
+                            }
+                            TierMenuItems(itemIds: [item.id])
+                        }
+                }
+                if items.count > Self.previewCount {
+                    Button {
+                        withAnimation(.snappy) { showAll.toggle() }
+                    } label: {
+                        Label(showAll ? "Daha az göster" : "Tümünü göster (\(items.count - Self.previewCount) ürün daha)",
+                              systemImage: showAll ? "chevron.up" : "chevron.down")
+                            .font(.footnote.weight(.semibold))
+                            .frame(maxWidth: .infinity).padding(.vertical, 11)
+                            .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                }
             }
-            .stockFrame(groupState)
         }
     }
 }
 
-/// Narrow row for products that come from a favourites list.
+/// Smaller card for products that come from a favourites list: own frame, stock ribbon on the photo.
 struct CompactItemRow: View {
     let item: TrackedItem
 
     var body: some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2).fill(item.stockState.color).frame(width: 4, height: 54)
-            ProductImage(url: item.imageUrl, cornerRadius: 6).frame(width: 36, height: 54)
-            VStack(alignment: .leading, spacing: 4) {
+            RibbonImage(item: item, width: 52, height: 78, cornerRadius: 8, compact: true)
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) {
-                    if item.hotReason != nil && item.autoPriority { Image(systemName: "bolt.fill").font(.system(size: 9)).foregroundStyle(Palette.priority) }
+                    if item.hotReason != nil && item.autoPriority {
+                        Image(systemName: "bolt.fill").font(.system(size: 9)).foregroundStyle(Palette.priority)
+                    }
                     Text(item.name ?? "Yükleniyor…")
-                        .font(.footnote.weight(.medium)).lineLimit(1)
+                        .font(.footnote.weight(.semibold)).lineLimit(1)
                 }
                 SizeChips(item: item, compact: true)
+                HStack(spacing: 6) {
+                    if item.stockState != .unknown {
+                        Pill(text: item.stockState.label, color: item.stockState.color)
+                    }
+                    if !item.active { Pill(text: "Duraklatıldı", systemImage: "pause.fill") }
+                    Spacer(minLength: 0)
+                    CheckedAgo(date: item.lastCheckedAt, failed: item.lastError != nil)
+                }
             }
-            Spacer(minLength: 6)
-            CheckedAgo(date: item.lastCheckedAt, failed: item.lastError != nil)
-            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
         }
-        .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 9)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .stockFrame(item.stockState, cornerRadius: 14)
         .contentShape(Rectangle())
+    }
+}
+
+/// Product photo with a coloured stock-state band along its bottom edge.
+struct RibbonImage: View {
+    let item: TrackedItem
+    let width: CGFloat
+    let height: CGFloat
+    var cornerRadius: CGFloat = 10
+    var compact = false
+
+    var body: some View {
+        ProductImage(url: item.imageUrl, cornerRadius: 0)
+            .frame(width: width, height: height)
+            .overlay(alignment: .bottom) {
+                if item.stockState != .unknown {
+                    Text(ribbonText)
+                        .font(.system(size: compact ? 7 : 9, weight: .heavy)).tracking(compact ? 0.4 : 0.8)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, compact ? 3 : 4)
+                        .background(item.stockState.color.gradient)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .saturation(item.active ? 1 : 0)
+    }
+
+    private var ribbonText: String {
+        switch item.stockState {
+        case .wantedInStock: "STOKTA"
+        case .wantedComingSoon: "YAKINDA"
+        case .soldOut: "TÜKENDİ"
+        case .otherSizesInStock: "BAŞKA BEDEN"
+        case .unknown: ""
+        }
     }
 }
