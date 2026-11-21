@@ -13,6 +13,11 @@ enum Palette {
     static let priority = Color.purple
     static let card = Color(.secondarySystemGroupedBackground)
     static let page = Color(.systemGroupedBackground)
+    /// Dark background of the header panels (Takip radar, Log pulse).
+    static let ink = LinearGradient(
+        colors: [Color(red: 0.07, green: 0.08, blue: 0.14), Color(red: 0.17, green: 0.11, blue: 0.30)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
 }
 
 extension TrackedItem.StockState {

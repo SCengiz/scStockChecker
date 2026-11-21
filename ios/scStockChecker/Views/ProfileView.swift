@@ -16,19 +16,33 @@ struct ProfileView: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(spacing: 14) {
+                    HeroPanel(
+                        eyebrow: "Profil",
+                        title: name.capitalized,
+                        status: store.isPaused ? "Takip kapalı"
+                            : savedTopic == nil ? "Takip açık · bildirim kurulmadı" : "Takip açık · bildirimler bağlı",
+                        statusColor: store.isPaused ? .gray : savedTopic == nil ? Palette.warning : Palette.inStock,
+                        statusAnimated: !store.isPaused
+                    ) {
+                        EmptyView()
+                    } content: {
+                        HeroStats(stats: [
+                            .init(value: "\(store.items.count)", label: "Ürün"),
+                            .init(value: "\(store.watchlists.count)", label: "Liste"),
+                            .init(value: "\(store.tiers.count)", label: "Sıklık grubu"),
+                        ])
+                    } decoration: {
                         Text(String(name.prefix(1)).uppercased())
-                            .font(.title2.weight(.semibold)).foregroundStyle(.white)
-                            .frame(width: 54, height: 54)
-                            .background(Color.accentColor.gradient, in: Circle())
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(name.capitalized).font(.headline)
-                            Text("\(store.items.count) ürün · \(store.watchlists.count) liste takipte")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
+                            .font(.system(size: 26, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                            .frame(width: 56, height: 56)
+                            .background(Palette.priority.gradient, in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 2))
+                            .padding(18)
                     }
-                    .padding(.vertical, 4)
+                    .padding(.trailing, 0)
                 }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
 
                 Section {
                     Toggle(isOn: Binding(
@@ -46,7 +60,7 @@ struct ProfileView: View {
 
                 notifications
 
-                Section("Görünüm") {
+                Section(header: FormHeader("Görünüm")) {
                     Picker(selection: $theme) {
                         ForEach(AppTheme.allCases) { Text($0.label).tag($0) }
                     } label: {
@@ -76,7 +90,7 @@ struct ProfileView: View {
                         Label("Sıklık grubu ekle", systemImage: "plus.circle")
                     }
                 } header: {
-                    Text("Kontrol sıklığı")
+                    FormHeader("Kontrol sıklığı")
                 } footer: {
                     Text("Her ürün bir gruba bağlıdır (varsayılan Normal); ürün detayından, ürüne basılı tutarak veya liste menüsünden (⋯) tüm liste için değiştirebilirsiniz. \"Otomatik öncelik\" açık ürünler; istenen beden yakında olduğunda, son 1 saatte tükendiğinde ya da genelde geldiği saatte Öncelikli hızda kontrol edilir. Silinen gruptaki ürünler Normal'e döner.")
                 }
@@ -86,7 +100,8 @@ struct ProfileView: View {
                     Button("Çıkış yap", role: .destructive) { Task { await store.signOut() } }
                 }
             }
-            .navigationTitle("Profil")
+            .contentMargins(.top, 4, for: .scrollContent)
+            .heroPage()
             .onAppear { topic = savedTopic ?? "" }
             .onChange(of: store.profile?.ntfyTopic) { _, new in topic = new ?? "" }
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {}
@@ -126,7 +141,7 @@ struct ProfileView: View {
                 } label: { Label("Test bildirimi gönder", systemImage: "paperplane") }
             }
         } header: {
-            Text("Bildirimler")
+            FormHeader("Bildirimler")
         } footer: {
             Text("App Store'dan ücretsiz \"ntfy\" uygulamasını kurun, \"Yeni\" ile kanal oluşturup kaydedin, sonra abone olun. Kanal adını bilen herkes bildirimleri görebilir; paylaşmayın.")
         }

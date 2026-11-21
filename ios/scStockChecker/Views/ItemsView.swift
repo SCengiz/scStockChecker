@@ -72,9 +72,7 @@ struct ItemsView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 24)
             }
-            .background(Palette.page)
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
+            .heroPage()
             .searchable(text: $query, prompt: "Ürün, renk veya grup ara")
             .refreshable { await store.reload() }
             .toolbar {

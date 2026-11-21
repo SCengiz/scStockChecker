@@ -223,6 +223,24 @@ struct CheckRun: Codable, Identifiable, Hashable {
     var isHealthy: Bool { error == nil && itemsFailed == 0 }
 }
 
+/// Check runs summed over one time bucket (check_run_buckets SQL function).
+struct RunBucket: Codable, Identifiable, Hashable {
+    let bucket: Date
+    let runs: Int
+    let failed: Int
+    let items: Int
+    let cameIn: Int
+    let avgMs: Int
+
+    var id: Date { bucket }
+
+    enum CodingKeys: String, CodingKey {
+        case bucket, runs, failed, items
+        case cameIn = "came_in"
+        case avgMs = "avg_ms"
+    }
+}
+
 /// "12 sn önce" style text, updated by the caller (e.g. inside a TimelineView).
 func agoText(_ date: Date?, now: Date = .now) -> String {
     guard let date else { return "henüz yok" }

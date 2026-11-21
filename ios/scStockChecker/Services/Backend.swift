@@ -249,6 +249,20 @@ final class Store {
     }
 
     /// In-stock events of one item, newest first.
+    /// Check runs per bucket since a date, newest first.
+    func runBuckets(since: Date, bucketSeconds: Int) async -> [RunBucket] {
+        struct Params: Encodable { let since: Date; let bucket_seconds: Int }
+        return (try? await supabase.rpc("check_run_buckets", params: Params(since: since, bucket_seconds: bucketSeconds))
+            .execute().value) ?? []
+    }
+
+    /// Individual runs since a date (newest first, at most `limit`).
+    func runs(since: Date, limit: Int = 300) async -> [CheckRun] {
+        (try? await supabase.from("check_runs").select()
+            .gte("started_at", value: since.ISO8601Format())
+            .order("started_at", ascending: false).limit(limit).execute().value) ?? []
+    }
+
     func restocks(of item: TrackedItem) -> [StockEvent] {
         events.filter { $0.itemId == item.id && $0.kind == .inStock }
     }
