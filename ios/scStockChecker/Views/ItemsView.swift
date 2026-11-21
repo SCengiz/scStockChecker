@@ -6,6 +6,7 @@ struct ItemsView: View {
     @Environment(Store.self) private var store
     @State private var showAdd = false
     @State private var showHistory = false
+    @State private var showProfile = false
     @State private var editingList: Watchlist?
     @State private var query = ""
     @State private var filter: ItemFilter = .all
@@ -70,22 +71,28 @@ struct ItemsView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
-                .padding(.bottom, 24)
+                .padding(.bottom, 90)
             }
             .heroPage()
-            .searchable(text: $query, prompt: "Ürün, renk veya grup ara")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Ürün, renk veya grup ara")
             .refreshable { await store.reload() }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { showAdd = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Link ekle")
+                    Button { showProfile = true } label: {
+                        Avatar(name: store.profile?.displayName ?? "K", size: 32)
+                    }
+                    .accessibilityLabel("Profil")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showHistory = true } label: { BellIcon(count: store.unseenEventCount) }
                         .accessibilityLabel("Stok geçmişi")
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                AddButton { showAdd = true }.padding(.trailing, 20).padding(.bottom, 16)
+            }
             .sheet(isPresented: $showAdd) { AddLinkView() }
+            .sheet(isPresented: $showProfile) { ProfileView() }
             .sheet(isPresented: $showHistory) { HistoryView() }
             .sheet(item: $editingList) { WatchlistSizesView(list: $0) }
             .navigationDestination(for: TrackedItem.self) { ItemDetailView(itemId: $0.id) }
@@ -97,7 +104,7 @@ struct ItemsView: View {
             VStack(spacing: 10) {
                 Image(systemName: "bag.badge.plus").font(.largeTitle).foregroundStyle(.secondary)
                 Text("Henüz ürün yok").font(.headline)
-                Text("Sol üstteki + ile bir ürün ya da favori listesi linki ekleyin; Zara'da Paylaş menüsünden de ekleyebilirsiniz.")
+                Text("Sağ alttaki pembe + ile bir ürün ya da favori listesi linki ekleyin; Zara'da Paylaş menüsünden de ekleyebilirsiniz.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Button("Link ekle") { showAdd = true }.buttonStyle(.borderedProminent).padding(.top, 4)
             }

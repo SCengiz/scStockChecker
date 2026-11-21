@@ -23,6 +23,7 @@
 		818548DBDDD29B644D143CE8 /* WatchlistSizesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D8142D7F7C5A8AE37779C6C /* WatchlistSizesView.swift */; };
 		87ECF2B307A6794EB0983346 /* AppExpiry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42AB0A0D2548D0A0D57A1E63 /* AppExpiry.swift */; };
 		8D7E8AFE0F12ACD938F0119F /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D46FCEF4595C74477D5F073F /* ShareViewController.swift */; };
+		8E3452336493E576335D240A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADEEE5AFF9C2B272525A5AE /* SettingsView.swift */; };
 		9125C99D668CA2ECF11A28FC /* Backend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98CB49685DF7C64ECBF778E4 /* Backend.swift */; };
 		99CE518346A0EBB4E93C82EF /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2E8DBF31291539078F0F150 /* Components.swift */; };
 		A6AF0A71FFCDEF4ECAC6F645 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A49474E061F448C615167AC0 /* HistoryView.swift */; };
@@ -80,6 +81,7 @@
 		B5B1EFDA493D5A0FCD57A1CF /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		C5356067F2429CD800FDB67B /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		CAD1E19921C962E2D79387AE /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+		CADEEE5AFF9C2B272525A5AE /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		CF0C063D17BD9CD705B1617F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		D46FCEF4595C74477D5F073F /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		E43BCF36D923C0E75B38D6D9 /* ShareExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -185,6 +187,7 @@
 				EEB8A5B0A8067DCF688FAC75 /* LoginView.swift */,
 				0C2E0151801DEC6E95CE92D8 /* LogView.swift */,
 				A22438BE0E5D24D2AA4F0980 /* ProfileView.swift */,
+				CADEEE5AFF9C2B272525A5AE /* SettingsView.swift */,
 				10730B3AC15318AC2D04066D /* TierViews.swift */,
 				3A1C1D9CC6E6EF99D0059AFA /* TrackingHero.swift */,
 				4D8142D7F7C5A8AE37779C6C /* WatchlistSizesView.swift */,
@@ -316,6 +319,7 @@
 				6560217BFA50C09612EB165B /* LoginView.swift in Sources */,
 				16848336B1368A88D16F4D7E /* Models.swift in Sources */,
 				212B3F3C10C054F03A519030 /* ProfileView.swift in Sources */,
+				8E3452336493E576335D240A /* SettingsView.swift in Sources */,
 				AAEC7E2EB0D5B32C06E226F8 /* StockCheckerApp.swift in Sources */,
 				BDF0A2A4B48C8E9A6BAA051B /* TierViews.swift in Sources */,
 				44A1182508C0B6104C832C86 /* TrackingHero.swift in Sources */,

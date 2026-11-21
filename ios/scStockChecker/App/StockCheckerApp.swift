@@ -45,8 +45,8 @@ struct MainTabView: View {
                 .tabItem { Label("Takip", systemImage: "bag") }
             LogView()
                 .tabItem { Label("Log", systemImage: "waveform.path.ecg") }
-            ProfileView()
-                .tabItem { Label("Profil", systemImage: "person.crop.circle") }
+            SettingsView()
+                .tabItem { Label("Ayarlar", systemImage: "gearshape") }
         }
         // The server checks every 10-30 s; refresh while the app is open so new results show up quickly.
         .task(id: scenePhase) {

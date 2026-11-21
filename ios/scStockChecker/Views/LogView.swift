@@ -120,7 +120,7 @@ struct LogView: View {
         case .blocked:
             return ("Hesabınızı korumak için kontroller kısa süre bekliyor; sonra kendiliğinden devam eder.", "hand.raised.fill")
         case .paused:
-            return ("Takip Profil'den açılıp kapatılır.", "pause.circle.fill")
+            return ("Takip Ayarlar'dan açılıp kapatılır.", "pause.circle.fill")
         default:
             if let s = store.settings?.loadStretch, s > 1.05 {
                 return (String(format: "Yük yüksek: normal ürünler %.1f kat seyrek kontrol ediliyor.", s), "tortoise.fill")

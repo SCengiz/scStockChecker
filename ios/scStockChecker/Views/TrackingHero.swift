@@ -18,7 +18,7 @@ struct TrackingHero: View {
                 eyebrow: now.formatted(Date.FormatStyle(locale: Locale(identifier: "tr_TR")).weekday(.wide).day().month(.wide)),
                 title: "Stok radarı",
                 status: paused
-                    ? "Takip kapalı · Profil'den açabilirsiniz"
+                    ? "Takip kapalı · Ayarlar'dan açabilirsiniz"
                     : "\(store.items.filter(\.active).count) ürün izleniyor · son tarama \(agoText(lastCheck, now: now))",
                 statusColor: paused ? .gray : Palette.inStock,
                 statusAnimated: !paused
