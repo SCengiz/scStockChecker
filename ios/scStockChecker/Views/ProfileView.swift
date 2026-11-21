@@ -4,6 +4,7 @@ import SwiftUI
 struct ProfileView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var showGuide = false
 
     private var name: String { store.profile?.displayName ?? "Kullanıcı" }
     private var hasNotifications: Bool { !(store.profile?.ntfyTopic ?? "").isEmpty }
@@ -39,6 +40,12 @@ struct ProfileView: View {
                     LabeledContent("Stok geçmişi kaydı", value: "\(store.events.count)")
                 }
 
+                Section(header: FormHeader("Yardım")) {
+                    Button { showGuide = true } label: {
+                        Label("Nasıl kullanılır", systemImage: "sparkles.rectangle.stack")
+                    }
+                }
+
                 Section {
                     Button("Çıkış yap", role: .destructive) {
                         Task {
@@ -53,6 +60,7 @@ struct ProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Bitti") { dismiss() } }
             }
+            .sheet(isPresented: $showGuide) { GuideView() }
         }
     }
 }
