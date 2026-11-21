@@ -433,3 +433,9 @@ verify_jwt = false
 
 [functions.resolve-link]
 verify_jwt = true
+
+[functions.sign-up]
+verify_jwt = true
+
+[functions.send-test]
+verify_jwt = true

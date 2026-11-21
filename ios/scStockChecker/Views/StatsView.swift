@@ -178,15 +178,13 @@ struct StatsView: View {
         let loadPct = Int((store.estimatedLoad() / Store.requestBudget * 100).rounded())
         let scans = runs24h.reduce(0) { $0 + $1.runs }
         let failed = runs24h.reduce(0) { $0 + $1.failed }
-        let daysLeft = AppExpiry.date.map { max(0, Int(ceil($0.timeIntervalSinceNow / 86400))) }
         return VStack(alignment: .leading, spacing: 8) {
             SectionTitle("Sistem")
             HStack(spacing: 10) {
                 StatTile(value: "%\(loadPct)", label: "Yük", color: LoadLevel(ratio: Double(loadPct) / 100).color)
                 StatTile(value: "\(scans)", label: failed > 0 ? "Tarama · \(failed) hata" : "Tarama (24 sa)",
                          color: failed > 0 ? Palette.soldOut : .primary)
-                StatTile(value: daysLeft.map { "\($0)" } ?? "—", label: "Gün kaldı",
-                         color: (daysLeft ?? 7) <= 1 ? Palette.soldOut : (daysLeft ?? 7) <= 2 ? Palette.warning : .primary)
+                StatTile(value: "\(store.watchlists.count)", label: "Liste")
             }
         }
     }

@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// "Ayarlar" tab: tracking on/off, notifications (ntfy), appearance, check frequency, app expiry.
+/// "Ayarlar" tab: tracking on/off, notifications (iPhone push / ntfy), sizes, quiet hours, appearance, check frequency.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
     @State private var topic = ""
     @State private var message: String?
+    @State private var showNtfy = false
+    @State private var isTesting = false
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
 
 
@@ -19,8 +21,8 @@ struct SettingsView: View {
                         eyebrow: "Uygulama",
                         title: "Ayarlar",
                         status: store.isPaused ? "Takip kapalı"
-                            : savedTopic == nil ? "Takip açık · bildirim kurulmadı" : "Takip açık · bildirimler bağlı",
-                        statusColor: store.isPaused ? .gray : savedTopic == nil ? Palette.warning : Palette.inStock,
+                            : anyChannel ? "Takip açık · bildirimler bağlı" : "Takip açık · bildirim kurulmadı",
+                        statusColor: store.isPaused ? .gray : anyChannel ? Palette.inStock : Palette.warning,
                         statusAnimated: !store.isPaused
                     ) {
                         EmptyView()
@@ -91,9 +93,6 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    if let expiry = AppExpiry.date {
-                        AppExpiryRow(expiry: expiry)
-                    }
                     LabeledContent("Sürüm", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-")
                 } header: {
                     FormHeader("Uygulama")
@@ -107,70 +106,100 @@ struct SettingsView: View {
         }
     }
 
+    private var push: Push { Push.shared }
+    private var pushOn: Bool { Push.isEnabled && (push.status == .authorized || push.status == .provisional) }
+    private var anyChannel: Bool { pushOn || savedTopic != nil }
+
     private var notifications: some View {
         Section {
-            HStack {
-                Label("Durum", systemImage: "bell.badge")
-                Spacer()
-                Pill(text: savedTopic == nil ? "Kurulmadı" : "Bağlı",
-                     systemImage: savedTopic == nil ? "xmark" : "checkmark",
-                     color: savedTopic == nil ? Palette.warning : Palette.inStock)
-            }
-            HStack {
-                TextField("Kanal adı", text: $topic)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.callout.monospaced())
-                Button("Yeni") { topic = Self.randomTopic() }.buttonStyle(.bordered).controlSize(.small)
-            }
-            if topic != (savedTopic ?? "") && !topic.isEmpty {
-                Button("Kanalı kaydet") {
-                    Task {
-                        try? await store.saveNtfyTopic(topic.trimmingCharacters(in: .whitespaces))
-                        message = "Kaydedildi. Şimdi ntfy'da abone olun."
+            if Push.isEnabled {
+                HStack {
+                    Label("iPhone bildirimleri", systemImage: "iphone.radiowaves.left.and.right")
+                    Spacer()
+                    Pill(text: pushOn ? "Açık" : push.status == .denied ? "Kapalı" : "İzin yok",
+                         systemImage: pushOn ? "checkmark" : "xmark",
+                         color: pushOn ? Palette.inStock : Palette.warning)
+                }
+                if push.status == .denied {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    } label: { Label("iPhone Ayarlar'ında izin ver", systemImage: "gear") }
+                } else if !pushOn {
+                    Button { Task { await push.start() } } label: {
+                        Label("Bildirimlere izin ver", systemImage: "bell.badge")
                     }
                 }
             }
-            if let current = savedTopic {
-                Button {
-                    if let url = URL(string: "ntfy://ntfy.sh/\(current)") { openURL(url) }
-                } label: { Label("ntfy uygulamasında abone ol", systemImage: "arrow.up.forward.app") }
-            }
-            Button {
+            DisclosureGroup(isExpanded: $showNtfy) {
+                HStack {
+                    TextField("Kanal adı", text: $topic)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.callout.monospaced())
+                    Button("Yeni") { topic = Self.randomTopic() }.buttonStyle(.bordered).controlSize(.small)
+                }
+                if topic != (savedTopic ?? "") {
+                    Button(topic.isEmpty ? "Kanalı kaldır" : "Kanalı kaydet") {
+                        Task {
+                            try? await store.saveNtfyTopic(topic.trimmingCharacters(in: .whitespaces))
+                            message = topic.isEmpty ? "ntfy kanalı kaldırıldı." : "Kaydedildi. Şimdi ntfy'da abone olun."
+                        }
+                    }
+                }
                 if let current = savedTopic {
-                    Task { await sendTest(topic: current) }
-                } else {
-                    message = "Önce bildirim kanalını kurun:\n1. App Store'dan ücretsiz \"ntfy\" uygulamasını kurun.\n2. Burada \"Yeni\" ve \"Kanalı kaydet\"e dokunun.\n3. \"ntfy uygulamasında abone ol\"a dokunun.\nSonra test butonuna tekrar basın."
+                    Button {
+                        if let url = URL(string: "ntfy://ntfy.sh/\(current)") { openURL(url) }
+                    } label: { Label("ntfy uygulamasında abone ol", systemImage: "arrow.up.forward.app") }
                 }
             } label: {
-                Label("Test bildirimi gönder", systemImage: "paperplane.fill")
-                    .font(.body.weight(.semibold))
+                HStack {
+                    Label("ntfy", systemImage: "bell")
+                    Spacer()
+                    Text(savedTopic == nil ? (Push.isEnabled ? "İsteğe bağlı" : "Kurulmadı") : "Bağlı")
+                        .font(.subheadline).foregroundStyle(savedTopic == nil ? Color.secondary : Palette.inStock)
+                }
             }
+            Button {
+                Task { await sendTest() }
+            } label: {
+                HStack {
+                    Label("Test bildirimi gönder", systemImage: "paperplane.fill")
+                        .font(.body.weight(.semibold))
+                    if isTesting { Spacer(); ProgressView() }
+                }
+            }
+            .disabled(isTesting)
         } header: {
             FormHeader("Bildirimler")
         } footer: {
-            Text("App Store'dan ücretsiz \"ntfy\" uygulamasını kurun, \"Yeni\" ile kanal oluşturup kaydedin, sonra abone olun. Kanal adını bilen herkes bildirimleri görebilir; paylaşmayın.")
+            Text(Push.isEnabled
+                 ? "Stok gelince iPhone'una doğrudan bildirim gelir; stok bildirimleri Odak modunu delecek şekilde \"zamana duyarlı\" gönderilir. ntfy isteğe bağlı ikinci kanaldır."
+                 : "App Store'dan ücretsiz \"ntfy\" uygulamasını kurun, \"Yeni\" ile kanal oluşturup kaydedin, sonra abone olun. Kanal adını bilen herkes bildirimleri görebilir; paylaşmayın.")
         }
+        .task { await push.refreshStatus() }
+        .onAppear { if !Push.isEnabled { showNtfy = true } }
     }
 
-    private func sendTest(topic: String) async {
-        var request = URLRequest(url: URL(string: "https://ntfy.sh")!)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let example = store.items.first
-        request.httpBody = try? JSONSerialization.data(withJSONObject: [
-            "topic": topic,
-            "title": "🟢 Test: \(example?.name ?? "Stok Takip")",
-            "message": "Bildirimler çalışıyor. Dokununca ürün açılır.",
-            "click": example?.productURL?.absoluteString ?? "https://www.zara.com/tr/",
-            "priority": 5,
-            "tags": ["shopping_bags"],
-        ])
+    private func sendTest() async {
+        guard anyChannel else {
+            message = Push.isEnabled
+                ? "Önce \"Bildirimlere izin ver\"e dokunun."
+                : "Önce bildirim kanalını kurun:\n1. App Store'dan ücretsiz \"ntfy\" uygulamasını kurun.\n2. Burada \"Yeni\" ve \"Kanalı kaydet\"e dokunun.\n3. \"ntfy uygulamasında abone ol\"a dokunun.\nSonra test butonuna tekrar basın."
+            return
+        }
+        isTesting = true
+        defer { isTesting = false }
         do {
-            let (_, response) = try await URLSession.shared.data(for: request)
-            message = (response as? HTTPURLResponse)?.statusCode == 200
-                ? "Test bildirimi gönderildi. Birkaç saniye içinde telefonunuza gelmeli; gelmezse ntfy uygulamasında bu kanala abone olduğunuzdan ve ntfy bildirim izninin açık olduğundan emin olun."
-                : "Gönderilemedi."
+            let r = try await store.sendTestNotification()
+            if r.sent {
+                message = "Test bildirimi gönderildi; birkaç saniye içinde gelmeli."
+            } else if pushOn && r.devices == 0 {
+                message = "Bu iPhone sunucuya henüz kaydolmadı. Uygulamayı kapatıp açın, sonra tekrar deneyin."
+            } else if pushOn && !r.push {
+                message = "Sunucuda Apple bildirim anahtarı henüz kurulmadı."
+            } else {
+                message = "Gönderilemedi. ntfy kullanıyorsanız kanala abone olduğunuzdan emin olun."
+            }
         } catch {
             message = "Gönderilemedi: \(error.localizedDescription)"
         }
@@ -201,33 +230,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .system: nil
         case .light: .light
         case .dark: .dark
-        }
-    }
-}
-
-/// Days left before the free-Apple-ID install expires and must be rebuilt from Xcode.
-struct AppExpiryRow: View {
-    let expiry: Date
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let seconds = expiry.timeIntervalSince(context.date)
-            let days = Int(ceil(seconds / 86400))
-            let color: Color = days <= 1 ? Palette.soldOut : days <= 2 ? Palette.warning : Palette.inStock
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Label("Uygulama süresi", systemImage: "hourglass")
-                    Spacer()
-                    Text(seconds <= 0 ? "Doldu" : seconds < 86400 ? "\(Int(seconds / 3600)) saat kaldı" : "\(days) gün kaldı")
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(color)
-                }
-                ProgressView(value: max(0, min(seconds / (7 * 86400), 1)))
-                    .tint(color)
-                Text("\(expiry.formatted(Date.FormatStyle(locale: Locale(identifier: "tr_TR")).day().month(.wide).hour().minute()))'de sona erer. Ondan önce Mac'te Xcode ile yeniden yükleyin; takip sunucuda devam ettiği için ürünleriniz ve ayarlarınız kaybolmaz.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.vertical, 2)
         }
     }
 }

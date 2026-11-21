@@ -117,13 +117,62 @@ final class Store {
     /// passwords of 6+ characters, so the typed password is wrapped the same way
     /// every time and accounts are created with the wrapped form.
     func signIn(username: String, password: String) async throws {
+        let (email, wrapped) = Self.credentials(username, password)
+        try await supabase.auth.signIn(email: email, password: wrapped)
+    }
+
+    private static func credentials(_ username: String, _ password: String) -> (email: String, password: String) {
         let name = username.trimmingCharacters(in: .whitespaces).lowercased()
-        let email = name.contains("@") ? name : "\(name)@stoktakip.app"
-        try await supabase.auth.signIn(email: email, password: "sc-\(password)-stoktakip")
+        return (name.contains("@") ? name : "\(name)@stoktakip.app", "sc-\(password)-stoktakip")
+    }
+
+    /// Creates the account on the server (no email involved), then signs in.
+    func signUp(username: String, password: String) async throws {
+        let (email, wrapped) = Self.credentials(username, password)
+        do {
+            try await supabase.functions.invoke("sign-up", options: .init(body: ["email": email, "password": wrapped]))
+        } catch FunctionsError.httpError(_, let data) {
+            struct Failure: Decodable { let error: String }
+            let message = (try? JSONDecoder().decode(Failure.self, from: data))?.error ?? "Kayıt olunamadı."
+            throw NSError(domain: "signUp", code: 0, userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        try await supabase.auth.signIn(email: email, password: wrapped)
     }
 
     func signOut() async {
+        // This iPhone should stop getting the signed-out user's notifications.
+        if let token = Self.deviceToken {
+            _ = try? await supabase.from("device_tokens").delete().eq("token", value: token).execute()
+        }
         try? await supabase.auth.signOut()
+    }
+
+    /// This iPhone's APNs token once registered (set by Push; nil in the share extension).
+    static var deviceToken: String?
+
+    /// Xcode builds talk to Apple's sandbox servers, TestFlight/App Store builds to production.
+    static var pushEnvironment: String {
+        #if DEBUG
+        "sandbox"
+        #else
+        "production"
+        #endif
+    }
+
+    /// Saves this iPhone's push token for the signed-in user (moves it if another user had it).
+    func saveDeviceToken(_ token: String) async {
+        guard userId != nil else { return }
+        struct Row: Encodable { let token: String; let environment: String; let updated_at: Date }
+        _ = try? await supabase.from("device_tokens")
+            .upsert(Row(token: token, environment: Self.pushEnvironment, updated_at: .now), onConflict: "token")
+            .execute()
+    }
+
+    struct TestResult: Decodable { let sent: Bool; let push: Bool; let devices: Int; let ntfy: Bool }
+
+    /// Server-side test notification to every channel of the signed-in user.
+    func sendTestNotification() async throws -> TestResult {
+        try await supabase.functions.invoke("send-test")
     }
 
     private func clear() {

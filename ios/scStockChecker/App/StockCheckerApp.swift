@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct StockCheckerApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store = Store()
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
 
@@ -10,7 +11,10 @@ struct StockCheckerApp: App {
             RootView()
                 .environment(store)
                 .preferredColorScheme(theme.colorScheme)
-                .task { await store.start() }
+                .task {
+                    AppDelegate.onToken = { token in Task { await store.saveDeviceToken(token) } }
+                    await store.start()
+                }
         }
     }
 }
@@ -38,6 +42,7 @@ struct RootView: View {
 struct MainTabView: View {
     @Environment(Store.self) private var store
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         TabView {
@@ -49,6 +54,17 @@ struct MainTabView: View {
                 .tabItem { Label("İstatistik", systemImage: "chart.bar.xaxis") }
             SettingsView()
                 .tabItem { Label("Ayarlar", systemImage: "gearshape") }
+        }
+        // Ask for notification permission once signed in, and register this iPhone.
+        .task(id: store.userId) {
+            await Push.shared.start()
+            if let token = Push.shared.token { await store.saveDeviceToken(token) }
+        }
+        // A tapped stock notification opens the product.
+        .onChange(of: Push.shared.pendingURL) { _, url in
+            guard let url else { return }
+            Push.shared.pendingURL = nil
+            openURL(url)
         }
         // The server checks every 10-30 s; refresh while the app is open so new results show up quickly.
         .task(id: scenePhase) {

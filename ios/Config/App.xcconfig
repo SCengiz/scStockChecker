@@ -2,7 +2,7 @@
 // Local.xcconfig next to this file, which is not committed. See README.
 
 // Backend (Supabase). The anon key is public by design: data is protected by
-// row level security and sign-ups are disabled.
+// row level security, and accounts are only created by the sign-up function.
 SUPABASE_URL = https:/$()/fdmvftjdsjyrowpklxpl.supabase.co
 SUPABASE_ANON_KEY = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZkbXZmdGpkc2p5cm93cGtseHBsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyMDA1NzMsImV4cCI6MjExMDc3NjU3M30.479ExikjFQcG2giShXLbCgK0cVhVUD4AYN8C-Icwi1I
 
@@ -13,6 +13,14 @@ DEVELOPMENT_TEAM =
 // Optional test account: the app signs in with it automatically. Leave empty
 // here; set it only in Local.xcconfig.
 AUTO_LOGIN_USER =
+
+// Native iPhone notifications (APNs) need a paid Apple Developer team. With a
+// free Apple ID leave these as they are (notifications go through ntfy). With a
+// paid team, set in Local.xcconfig:
+//   PUSH_ENABLED = YES
+//   APP_ENTITLEMENTS = scStockChecker/Push.entitlements
+PUSH_ENABLED = NO
+APP_ENTITLEMENTS = scStockChecker/scStockChecker.entitlements
 AUTO_LOGIN_PASSWORD =
 
 #include? "Local.xcconfig"

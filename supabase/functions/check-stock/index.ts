@@ -12,7 +12,7 @@ import {
   resolveAdapter,
 } from "../_shared/brands/index.ts";
 import { json } from "../_shared/cors.ts";
-import { type Notification, sendNtfy } from "../_shared/ntfy.ts";
+import { notifyUser } from "../_shared/notify.ts";
 import {
   colorUrl,
   diffSizes,
@@ -91,6 +91,14 @@ async function loadOwners(
         ? quietEnd(now, p.quiet_end)
         : null,
   }]));
+}
+
+/** A notification before it is addressed to a user. */
+interface Note {
+  title: string;
+  message: string;
+  priority: number;
+  tags: string[];
 }
 
 type Stats = {
@@ -564,7 +572,7 @@ async function applyResult(
     kind: string;
     sizes: string[];
     old_price?: number | null;
-    note: Notification | null;
+    note: Note | null;
   }[] = [];
 
   if (cameIn.length) {
@@ -576,7 +584,6 @@ async function applyResult(
       kind: "in_stock",
       sizes: cameIn,
       note: {
-        topic: "",
         title: `🟢 ${cameIn.join(", ")} stokta! ${head}`,
         message: `${money(price, product.currency)}${colorPart}${
           low ? " · Az kaldı, hızlı ol!" : ""
@@ -591,7 +598,6 @@ async function applyResult(
       kind: "coming_soon",
       sizes: comingSoon,
       note: {
-        topic: "",
         title: `⏳ Hazır ol: ${comingSoon.join(", ")} yakında geliyor`,
         message:
           `${head}${colorPart}. Bu ürün artık daha sık kontrol ediliyor.`,
@@ -606,7 +612,6 @@ async function applyResult(
       sizes: [""],
       old_price: item.price,
       note: {
-        topic: "",
         title: `🏷️ Fiyat düştü: ${head}`,
         message: `${money(item.price, product.currency)} → ${
           money(price, product.currency)
@@ -618,21 +623,17 @@ async function applyResult(
   }
 
   for (const ev of events) {
-    let notified = false;
-    const topic = owner?.topic;
-    if (topic && ev.note) {
-      try {
-        await sendNtfy({
-          ...ev.note,
-          topic,
-          click: link,
-          imageUrl: color?.imageUrl,
-        });
-        notified = true;
-      } catch (e) {
-        console.error("ntfy failed", item.id, errorText(e));
-      }
-    }
+    const notified = ev.note
+      ? await notifyUser(db, item.user_id, owner?.topic, {
+        title: ev.note.title,
+        body: ev.note.message,
+        url: link,
+        imageUrl: color?.imageUrl,
+        priority: ev.note.priority,
+        tags: ev.note.tags,
+        threadId: item.id,
+      })
+      : false;
     await db.from("stock_events").insert(ev.sizes.map((size) => ({
       ...base,
       kind: ev.kind,
@@ -651,7 +652,7 @@ async function alertIfFailing(db: Db, settings: Settings) {
   ) return;
   const cutoff = iso(new Date(Date.now() - FAILING_ALERT_MINUTES * 60_000));
   const { data: failing } = await db.from("tracked_items")
-    .select("name, last_error")
+    .select("user_id, name, last_error")
     .eq("active", true)
     .not("last_error", "is", null)
     .or(`last_ok_at.is.null,last_ok_at.lt.${cutoff}`)
@@ -662,20 +663,28 @@ async function alertIfFailing(db: Db, settings: Settings) {
     "id",
     1,
   );
-  const { data: profiles } = await db.from("profiles").select("ntfy_topic");
-  const sample = failing.slice(0, 3).map((f) => f.name ?? "ürün").join(", ");
+  // Each user hears only about their own items.
+  const byUser = new Map<string, typeof failing>();
+  for (const f of failing) {
+    byUser.set(f.user_id, [...(byUser.get(f.user_id) ?? []), f]);
+  }
+  const { data: profiles } = await db.from("profiles").select(
+    "user_id, ntfy_topic",
+  ).in("user_id", [...byUser.keys()]);
+  const topics = new Map(
+    (profiles ?? []).map((p) => [p.user_id, p.ntfy_topic]),
+  );
   await Promise.all(
-    (profiles ?? []).filter((p) => p.ntfy_topic).map((p) =>
-      sendNtfy({
-        topic: p.ntfy_topic!,
+    [...byUser].map(([userId, items]) =>
+      notifyUser(db, userId, topics.get(userId), {
         title: "⚠️ Stok Takip: bazı ürünler kontrol edilemiyor",
-        message:
-          `${failing.length} ürün ${FAILING_ALERT_MINUTES} dakikadır okunamıyor (${sample}). Hata: ${
-            failing[0].last_error
-          }`,
+        body:
+          `${items.length} ürün ${FAILING_ALERT_MINUTES} dakikadır okunamıyor (${
+            items.slice(0, 3).map((f) => f.name ?? "ürün").join(", ")
+          }). Hata: ${items[0].last_error}`,
         priority: 4,
         tags: ["warning"],
-      }).catch((e) => console.error("ntfy failed", errorText(e)))
+      })
     ),
   );
 }
