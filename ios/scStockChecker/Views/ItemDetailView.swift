@@ -49,14 +49,27 @@ struct ItemDetailView: View {
                     }
                 }
                 if let url = item.productURL {
+                    let inStock = item.stockState == .wantedInStock
                     Button { openURL(url) } label: {
-                        Label("\(item.brand.brandDisplayName)'da aç", systemImage: "bag.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                        HStack(spacing: 8) {
+                            Image(systemName: inStock ? "bag.fill.badge.plus" : "bag.fill")
+                            Text(inStock ? "Stokta! \(item.brand.brandDisplayName)'da aç" : "\(item.brand.brandDisplayName)'da aç")
+                            Image(systemName: "arrow.up.right").font(.subheadline.weight(.bold)).opacity(0.8)
+                        }
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(
+                            inStock
+                                ? LinearGradient(colors: [Color(red: 0.2, green: 0.8, blue: 0.47), Palette.inStock],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing)
+                                : Brand.gradient,
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
+                        .shadow(color: (inStock ? Palette.inStock : Brand.rose).opacity(0.3), radius: 10, y: 5)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(item.stockState == .wantedInStock ? Palette.inStock : .accentColor)
+                    .buttonStyle(.plain)
                 }
                 Button {
                     Task { try? await store.setBought(!item.isBought, item: item) }
