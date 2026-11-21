@@ -50,9 +50,13 @@ struct TrackedItem: Codable, Identifiable, Hashable {
     let hotReason: String?
     let tierId: UUID?
     let autoPriority: Bool
+    let boughtAt: Date?
+    let createdAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id, brand, url, name, price, currency, sizes, active
+        case boughtAt = "bought_at"
+        case createdAt = "created_at"
         case tierId = "tier_id"
         case autoPriority = "auto_priority"
         case nextCheckAt = "next_check_at"
@@ -118,6 +122,11 @@ struct TrackedItem: Codable, Identifiable, Hashable {
         return .soldOut
     }
 
+    var isBought: Bool { boughtAt != nil }
+
+    /// Added to a favourites list by the server within the last day.
+    var isNew: Bool { watchlistId != nil && (createdAt.map { $0 > .now.addingTimeInterval(-86400) } ?? false) }
+
     /// Wanted sizes that are in stock right now.
     var availableWanted: [StoredSize] { sizes.filter { isWanted($0.name) && $0.availability.isAvailable } }
 
@@ -136,9 +145,22 @@ struct Watchlist: Codable, Identifiable, Hashable {
     var wantedSizes: [String]
     let lastSyncedAt: Date?
     let lastError: String?
+    let lastAdded: Int
+    let lastRemoved: Int
+    let lastChangedAt: Date?
+
+    /// "2 yeni · 1 çıkarıldı" when the last sync (within a day) changed the list.
+    var recentChange: String? {
+        guard let at = lastChangedAt, at > .now.addingTimeInterval(-86400) else { return nil }
+        return [lastAdded > 0 ? "\(lastAdded) yeni" : nil, lastRemoved > 0 ? "\(lastRemoved) çıkarıldı" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, brand, url, name
+        case lastAdded = "last_added"
+        case lastRemoved = "last_removed"
+        case lastChangedAt = "last_changed_at"
         case wantedSizes = "wanted_sizes"
         case lastSyncedAt = "last_synced_at"
         case lastError = "last_error"
@@ -149,8 +171,33 @@ struct Profile: Codable {
     let userId: UUID
     var displayName: String?
     var ntfyTopic: String?
+    var sizeLetter: String?
+    var sizeNumber: String?
+    var sizeShoe: String?
+    var autoSizes: Bool
+    var quietEnabled: Bool
+    var quietStart: Int
+    var quietEnd: Int
+
+    var mySizes: MySizes { MySizes(letter: sizeLetter, number: sizeNumber, shoe: sizeShoe) }
+
+    /// Inside the quiet window right now (Istanbul time, like the server).
+    func isQuiet(at date: Date = .now) -> Bool {
+        guard quietEnabled, quietStart != quietEnd else { return false }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Istanbul")!
+        let h = cal.component(.hour, from: date)
+        return quietStart < quietEnd ? (h >= quietStart && h < quietEnd) : (h >= quietStart || h < quietEnd)
+    }
 
     enum CodingKeys: String, CodingKey {
+        case sizeLetter = "size_letter"
+        case sizeNumber = "size_number"
+        case sizeShoe = "size_shoe"
+        case autoSizes = "auto_sizes"
+        case quietEnabled = "quiet_enabled"
+        case quietStart = "quiet_start"
+        case quietEnd = "quiet_end"
         case userId = "user_id"
         case displayName = "display_name"
         case ntfyTopic = "ntfy_topic"
@@ -192,6 +239,31 @@ struct CheckTier: Codable, Identifiable, Hashable {
     var isBuiltIn: Bool { key != nil }
     var sortRank: Int { key == "normal" ? 0 : key == "priority" ? 1 : 2 }
     var icon: String { key == "normal" ? "clock" : key == "priority" ? "bolt.fill" : "timer" }
+}
+
+/// The user's own sizes; same matching rule as the server (matchMySizes).
+struct MySizes {
+    var letter: String?
+    var number: String?
+    var shoe: String?
+
+    var isEmpty: Bool { [letter, number, shoe].allSatisfy { ($0 ?? "").trimmingCharacters(in: .whitespaces).isEmpty } }
+
+    /// Letter sizes use `letter`; numeric runs with odd numbers are shoes, otherwise clothing numbers.
+    func matches(in sizes: [String]) -> [String] {
+        let base = { (s: String) in TrackedItem.sizeKey(s) }
+        let numbers = sizes.map(base).compactMap(Int.init)
+        let shoes = numbers.contains { $0 % 2 == 1 }
+        return sizes.filter { size in
+            let b = base(size)
+            if Int(b) != nil {
+                guard let want = shoes ? shoe : number, !want.isEmpty else { return false }
+                return base(want) == b
+            }
+            guard let letter, !letter.isEmpty else { return false }
+            return base(letter) == b
+        }
+    }
 }
 
 /// "30 sn", "2 dk"

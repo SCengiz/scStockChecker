@@ -58,6 +58,19 @@ struct ItemDetailView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(item.stockState == .wantedInStock ? Palette.inStock : .accentColor)
                 }
+                Button {
+                    Task { try? await store.setBought(!item.isBought, item: item) }
+                } label: {
+                    Label(item.isBought
+                          ? "Alındı · \(item.boughtAt!.formatted(.dateTime.day().month())) · geri al"
+                          : "Aldım, takibi bitir",
+                          systemImage: item.isBought ? "arrow.uturn.backward" : "checkmark.circle")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.bordered)
+                .tint(item.isBought ? .secondary : Palette.soon)
             }
         }
         .stockFrame(item.stockState)
@@ -66,6 +79,11 @@ struct ItemDetailView: View {
     private func sizes(_ item: TrackedItem) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle("Takip edilen bedenler") {
+                if let mine = store.profile?.mySizes, !mine.matches(in: item.sizes.map(\.name)).isEmpty,
+                   Set(mine.matches(in: item.sizes.map(\.name))) != Set(item.wantedSizes) {
+                    Button("Bedenlerimi seç") { Task { _ = try? await store.applyMySizes(to: [item]) } }
+                        .font(.caption.weight(.semibold))
+                }
                 if !item.wantedSizes.isEmpty {
                     Button("Temizle") { Task { try? await store.updateWantedSizes(item: item, sizes: []) } }
                         .font(.caption)

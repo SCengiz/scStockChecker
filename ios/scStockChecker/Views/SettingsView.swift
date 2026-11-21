@@ -51,6 +51,10 @@ struct SettingsView: View {
 
                 notifications
 
+                MySizesSection()
+
+                QuietHoursSection()
+
                 Section(header: FormHeader("Görünüm")) {
                     Picker(selection: $theme) {
                         ForEach(AppTheme.allCases) { Text($0.label).tag($0) }

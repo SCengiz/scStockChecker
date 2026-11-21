@@ -66,6 +66,15 @@ struct AddLinkView: View {
         }
     }
 
+    /// Ticks the user's saved sizes when automatic selection is on.
+    private func preselectMySizes(_ product: ResolvedProduct) {
+        wanted = []
+        guard let p = store.profile, p.autoSizes,
+              let color = product.colors.first(where: { $0.id == selectedColorId }) ?? product.colors.first
+        else { return }
+        wanted = Set(p.mySizes.matches(in: color.sizes.map(\.name)))
+    }
+
     @ViewBuilder
     private func productSections(_ product: ResolvedProduct) -> some View {
         let color = product.colors.first { $0.id == selectedColorId } ?? product.colors.first
@@ -81,7 +90,7 @@ struct AddLinkView: View {
             if product.colors.count > 1 {
                 Picker("Renk", selection: Binding(
                     get: { color?.id ?? "" },
-                    set: { selectedColorId = $0; wanted = [] }
+                    set: { selectedColorId = $0; preselectMySizes(product) }
                 )) {
                     ForEach(product.colors) { Text($0.name).tag($0.id) }
                 }
@@ -153,6 +162,7 @@ struct AddLinkView: View {
             resolved = result
             selectedColorId = result.product?.colors.first?.id
             wanted = []
+            if let product = result.product { preselectMySizes(product) }
         } catch {
             self.error = "Link okunamadı: \(error.localizedDescription)"
         }

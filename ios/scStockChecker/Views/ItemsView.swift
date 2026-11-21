@@ -52,6 +52,9 @@ struct ItemsView: View {
                                                systemImage: item.active ? "pause.circle" : "play.circle") {
                                             Task { try? await store.setActive(item: item, !item.active) }
                                         }
+                                        Button(item.isBought ? "Alınmadı olarak işaretle" : "Aldım", systemImage: item.isBought ? "arrow.uturn.backward" : "bag.fill.badge.plus") {
+                                            Task { try? await store.setBought(!item.isBought, item: item) }
+                                        }
                                         TierMenuItems(itemIds: [item.id])
                                         Button("Takipten çıkar", systemImage: "trash", role: .destructive) {
                                             Task { try? await store.delete(item: item) }
@@ -155,7 +158,9 @@ struct ItemBadges: View {
         } else if item.hotReason != nil && item.autoPriority {
             Pill(text: "Öncelikli", systemImage: "bolt.fill", color: Palette.priority)
         }
-        if !item.active {
+        if item.isBought {
+            Pill(text: "Alındı", systemImage: "checkmark", color: Palette.soon)
+        } else if !item.active {
             Pill(text: "Duraklatıldı", systemImage: "pause.fill")
         }
     }
@@ -176,9 +181,21 @@ struct WatchlistGroup: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(list.name ?? "\(list.brand.brandDisplayName) listesi") {
                 HStack(spacing: 10) {
-                    Text("\(items.count) ürün").font(.caption).foregroundStyle(.secondary)
+                    if let change = list.recentChange {
+                        Pill(text: change, systemImage: "arrow.triangle.2.circlepath", color: Palette.soon)
+                    } else {
+                        Text("\(items.count) ürün").font(.caption).foregroundStyle(.secondary)
+                    }
                     Menu {
+                        Button("Şimdi güncelle", systemImage: "arrow.clockwise") {
+                            Task { try? await store.resync(list) }
+                        }
                         Button("Bedenleri düzenle", systemImage: "ruler", action: onEdit)
+                        if store.profile?.mySizes.isEmpty == false {
+                            Button("Bedenlerimi uygula", systemImage: "person.crop.circle.badge.checkmark") {
+                                Task { _ = try? await store.applyMySizes(to: items) }
+                            }
+                        }
                         TierMenuItems(itemIds: items.map(\.id))
                         if let url = URL(string: list.url) { Link("Listeyi Zara'da aç", destination: url) }
                         Button("Listeyi sil", systemImage: "trash", role: .destructive) {
@@ -205,6 +222,9 @@ struct WatchlistGroup: View {
                             Button(item.active ? "Takibi durdur" : "Takibi başlat",
                                    systemImage: item.active ? "pause.circle" : "play.circle") {
                                 Task { try? await store.setActive(item: item, !item.active) }
+                            }
+                            Button(item.isBought ? "Alınmadı olarak işaretle" : "Aldım", systemImage: item.isBought ? "arrow.uturn.backward" : "bag.fill.badge.plus") {
+                                Task { try? await store.setBought(!item.isBought, item: item) }
                             }
                             TierMenuItems(itemIds: [item.id])
                         }
@@ -243,6 +263,11 @@ struct CompactItemRow: View {
             RibbonImage(item: item, width: 52, height: 78, cornerRadius: 8, compact: true)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) {
+                    if item.isNew {
+                        Text("YENİ").font(.system(size: 8, weight: .heavy)).foregroundStyle(.white)
+                            .padding(.horizontal, 4).padding(.vertical, 1.5)
+                            .background(Palette.soon, in: Capsule())
+                    }
                     if item.hotReason != nil && item.autoPriority {
                         Image(systemName: "bolt.fill").font(.system(size: 9)).foregroundStyle(Palette.priority)
                     }
@@ -254,7 +279,11 @@ struct CompactItemRow: View {
                     if item.stockState != .unknown {
                         Pill(text: item.stockState.label, color: item.stockState.color)
                     }
-                    if !item.active { Pill(text: "Duraklatıldı", systemImage: "pause.fill") }
+                    if item.isBought {
+                        Pill(text: "Alındı", systemImage: "checkmark", color: Palette.soon)
+                    } else if !item.active {
+                        Pill(text: "Duraklatıldı", systemImage: "pause.fill")
+                    }
                     Spacer(minLength: 0)
                     CheckedAgo(date: item.lastCheckedAt, failed: item.lastError != nil)
                 }

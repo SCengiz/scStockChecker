@@ -58,6 +58,9 @@ final class Store {
     /// Seconds between checks for "hot" items (coming soon, just sold out, usual restock hour).
     var hotInterval: Int { priorityTier?.intervalSeconds ?? 10 }
 
+    /// Items still being tracked (not marked as bought).
+    var tracking: [TrackedItem] { items.filter { !$0.isBought } }
+
     func tier(of item: TrackedItem) -> CheckTier? {
         item.tierId.flatMap { id in tiers.first { $0.id == id } } ?? normalTier
     }
@@ -265,6 +268,88 @@ final class Store {
 
     func restocks(of item: TrackedItem) -> [StockEvent] {
         events.filter { $0.itemId == item.id && $0.kind == .inStock }
+    }
+
+    /// "Aldım": stop tracking and move to the bought list (or undo).
+    func setBought(_ bought: Bool, item: TrackedItem) async throws {
+        struct Patch: Encodable {
+            let bought_at: Date?; let active: Bool
+            enum CodingKeys: String, CodingKey { case bought_at, active }
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(bought_at, forKey: .bought_at)   // writes null when nil
+                try c.encode(active, forKey: .active)
+            }
+        }
+        try await supabase.from("tracked_items")
+            .update(Patch(bought_at: bought ? .now : nil, active: !bought)).eq("id", value: item.id).execute()
+        await reload()
+    }
+
+    /// Ask the server to re-read a favourites list on its next run (within ~10 s).
+    func resync(_ list: Watchlist) async throws {
+        struct Patch: Encodable {
+            enum CodingKeys: String, CodingKey { case last_synced_at }
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encodeNil(forKey: .last_synced_at)
+            }
+        }
+        try await supabase.from("watchlists").update(Patch()).eq("id", value: list.id).execute()
+        await reload()
+    }
+
+    /// Sets wanted sizes to the user's own sizes on these items (those with a match).
+    func applyMySizes(to items: [TrackedItem]) async throws -> Int {
+        guard let mine = profile?.mySizes, !mine.isEmpty else { return 0 }
+        var changed = 0
+        for item in items {
+            let matched = mine.matches(in: item.sizes.map(\.name))
+            guard !matched.isEmpty, Set(matched) != Set(item.wantedSizes) else { continue }
+            try await supabase.from("tracked_items").update(["wanted_sizes": matched]).eq("id", value: item.id).execute()
+            changed += 1
+        }
+        await reload()
+        return changed
+    }
+
+    struct ProfilePatch: Encodable {
+        var size_letter: String?
+        var size_number: String?
+        var size_shoe: String?
+        var auto_sizes: Bool
+        var quiet_enabled: Bool
+        var quiet_start: Int
+        var quiet_end: Int
+
+        enum CodingKeys: String, CodingKey {
+            case size_letter, size_number, size_shoe, auto_sizes, quiet_enabled, quiet_start, quiet_end
+        }
+
+        // Explicit nulls, so clearing a size really clears it.
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(size_letter, forKey: .size_letter)
+            try c.encode(size_number, forKey: .size_number)
+            try c.encode(size_shoe, forKey: .size_shoe)
+            try c.encode(auto_sizes, forKey: .auto_sizes)
+            try c.encode(quiet_enabled, forKey: .quiet_enabled)
+            try c.encode(quiet_start, forKey: .quiet_start)
+            try c.encode(quiet_end, forKey: .quiet_end)
+        }
+    }
+
+    func saveProfile(_ p: Profile) async throws {
+        guard let userId else { return }
+        let clean = { (s: String?) -> String? in
+            let t = s?.trimmingCharacters(in: .whitespaces).uppercased() ?? ""
+            return t.isEmpty ? nil : t
+        }
+        let patch = ProfilePatch(size_letter: clean(p.sizeLetter), size_number: clean(p.sizeNumber), size_shoe: clean(p.sizeShoe),
+                                 auto_sizes: p.autoSizes, quiet_enabled: p.quietEnabled,
+                                 quiet_start: p.quietStart, quiet_end: p.quietEnd)
+        try await supabase.from("profiles").update(patch).eq("user_id", value: userId).execute()
+        await reload()
     }
 
     func saveNtfyTopic(_ topic: String) async throws {

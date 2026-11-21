@@ -12,9 +12,13 @@ import {
   colorUrl,
   diffSizes,
   hotReason,
+  inQuietHours,
   istanbulHour,
   type ItemRow,
+  matchMySizes,
+  type MySizes,
   pickColor,
+  quietEnd,
   type StoredSize,
   wantedComingSoon,
 } from "../_shared/stock.ts";
@@ -56,6 +60,28 @@ interface History {
   lastSoldOut: Date | null;
   restockHours: Set<number>;
 }
+/** Per-user settings the checker needs. */
+interface Owner {
+  topic: string | null;
+  mine: MySizes;
+  autoSizes: boolean;
+  /** End of the current quiet window, or null when the user is not in quiet hours. */
+  quietUntil: Date | null;
+}
+
+async function loadOwners(db: Db, now = new Date()): Promise<Map<string, Owner>> {
+  const { data } = await db.from("profiles").select(
+    "user_id, ntfy_topic, size_letter, size_number, size_shoe, auto_sizes, quiet_enabled, quiet_start, quiet_end",
+  );
+  const hour = istanbulHour(now);
+  return new Map((data ?? []).map((p) => [p.user_id, {
+    topic: p.ntfy_topic || null,
+    mine: { letter: p.size_letter, number: p.size_number, shoe: p.size_shoe },
+    autoSizes: p.auto_sizes,
+    quietUntil: p.quiet_enabled && inQuietHours(hour, p.quiet_start, p.quiet_end) ? quietEnd(now, p.quiet_end) : null,
+  }]));
+}
+
 type Stats = { checked: number; failed: number; cameIn: number; hot: number; blocked: string | null };
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -142,7 +168,7 @@ function isBlocked(e: unknown): boolean {
   return e instanceof BrandError && (e.status === 403 || e.status === 429);
 }
 
-async function syncWatchlists(db: Db): Promise<number> {
+async function syncWatchlists(db: Db, owners: Map<string, Owner>): Promise<number> {
   const due = iso(new Date(Date.now() - WATCHLIST_SYNC_MINUTES * 60_000));
   const { data: lists, error } = await db
     .from("watchlists")
@@ -151,12 +177,14 @@ async function syncWatchlists(db: Db): Promise<number> {
   if (error) throw error;
 
   let synced = 0;
-  await mapLimit(lists ?? [], CONCURRENCY, async (list) => {
+  // No requests at all for users in their quiet hours.
+  const awake = (lists ?? []).filter((l) => !owners.get(l.user_id)?.quietUntil);
+  await mapLimit(awake, CONCURRENCY, async (list) => {
     try {
       const { adapter, url } = resolveAdapter(list.url);
       const wishlist = await adapter.fetchWishlist(url);
       const { data: current, error: e1 } = await db
-        .from("tracked_items").select("id, url, color_id").eq("watchlist_id", list.id);
+        .from("tracked_items").select("id, url, color_id, bought_at").eq("watchlist_id", list.id);
       if (e1) throw e1;
 
       const have = new Set((current ?? []).map((r) => itemKey(r.url, r.color_id)));
@@ -171,15 +199,22 @@ async function syncWatchlists(db: Db): Promise<number> {
           color_id: it.colorId,
           wanted_sizes: list.wanted_sizes,
         }));
-      const gone = (current ?? []).filter((r) => !keep.has(itemKey(r.url, r.color_id))).map((r) => r.id);
+      // Bought items stay (they are history now), even after leaving the list.
+      const gone = (current ?? [])
+        .filter((r) => !r.bought_at && !keep.has(itemKey(r.url, r.color_id))).map((r) => r.id);
 
       if (fresh.length) {
         const { error: e2 } = await db.from("tracked_items").insert(fresh);
         if (e2) throw e2;
       }
       if (gone.length) await db.from("tracked_items").delete().in("id", gone);
-      await db.from("watchlists")
-        .update({ name: wishlist.name, last_synced_at: iso(), last_error: null }).eq("id", list.id);
+      const changed = fresh.length > 0 || gone.length > 0;
+      await db.from("watchlists").update({
+        name: wishlist.name,
+        last_synced_at: iso(),
+        last_error: null,
+        ...(changed ? { last_added: fresh.length, last_removed: gone.length, last_changed_at: iso() } : {}),
+      }).eq("id", list.id);
       synced++;
     } catch (e) {
       await db.from("watchlists").update({ last_synced_at: iso(), last_error: errorText(e) }).eq("id", list.id);
@@ -206,17 +241,24 @@ async function loadHistory(db: Db, itemIds: string[]): Promise<Map<string, Histo
   return history;
 }
 
-async function checkDueItems(db: Db, settings: Settings): Promise<Stats> {
-  const [{ data: items, error }, { data: profiles }] = await Promise.all([
-    db.from("tracked_items")
-      .select("id, user_id, brand, url, color_id, wanted_sizes, sizes, price, last_ok_at, tier_id, auto_priority")
-      .eq("active", true)
-      .or(`next_check_at.is.null,next_check_at.lte.${iso(new Date(Date.now() + 2000))}`),
-    db.from("profiles").select("user_id, ntfy_topic"),
-  ]);
+async function checkDueItems(db: Db, settings: Settings, owners: Map<string, Owner>): Promise<Stats> {
+  const { data: items, error } = await db.from("tracked_items")
+    .select("id, user_id, brand, url, color_id, wanted_sizes, sizes, price, last_ok_at, tier_id, auto_priority")
+    .eq("active", true)
+    .or(`next_check_at.is.null,next_check_at.lte.${iso(new Date(Date.now() + 2000))}`);
   if (error) throw error;
-  const topics = new Map((profiles ?? []).map((p) => [p.user_id, p.ntfy_topic as string | null]));
-  const due = (items ?? []) as Item[];
+
+  // Items of users in quiet hours wait until the window ends, without a request.
+  const sleeping = new Map<string, string[]>();
+  const due: Item[] = [];
+  for (const it of (items ?? []) as Item[]) {
+    const until = owners.get(it.user_id)?.quietUntil;
+    if (until) sleeping.set(iso(until), [...(sleeping.get(iso(until)) ?? []), it.id]);
+    else due.push(it);
+  }
+  for (const [until, ids] of sleeping) {
+    await db.from("tracked_items").update({ next_check_at: until }).in("id", ids);
+  }
   const history = await loadHistory(db, due.map((i) => i.id));
 
   // Fetch each product colour once, even if several items/users track it. The
@@ -245,7 +287,7 @@ async function checkDueItems(db: Db, settings: Settings): Promise<Stats> {
       return;
     }
     await Promise.all(rows.map((item) =>
-      applyResult(db, item, product, topics.get(item.user_id) ?? null, history.get(item.id), settings, stats)
+      applyResult(db, item, product, owners.get(item.user_id), history.get(item.id), settings, stats)
     ));
   });
   return stats;
@@ -255,7 +297,7 @@ async function applyResult(
   db: Db,
   item: Item,
   product: ProductInfo,
-  topic: string | null,
+  owner: Owner | undefined,
   history: History | undefined,
   settings: Settings,
   stats: Stats,
@@ -264,6 +306,15 @@ async function applyResult(
   const color = pickColor(product, item.color_id);
   const sizes: StoredSize[] = (color?.sizes ?? []).map((s) => ({ name: s.name, availability: s.availability }));
   const price = color?.price ?? null;
+  // First check of a new product: pick the user's own sizes if they asked for that.
+  let wanted: string[] | undefined;
+  if (item.sizes.length === 0 && item.wanted_sizes.length === 0 && owner?.autoSizes) {
+    const matched = matchMySizes(sizes.map((s) => s.name), owner.mine);
+    if (matched.length) {
+      wanted = matched;
+      item = { ...item, wanted_sizes: matched };
+    }
+  }
   const { cameIn, wentOut, comingSoon } = diffSizes(item, sizes);
 
   const lastSoldOut = wentOut.length ? now : history?.lastSoldOut ?? null;
@@ -279,6 +330,7 @@ async function applyResult(
     price,
     currency: product.currency,
     sizes,
+    ...(wanted ? { wanted_sizes: wanted } : {}),
     last_checked_at: iso(now),
     last_ok_at: iso(now),
     last_error: null,
@@ -352,6 +404,7 @@ async function applyResult(
 
   for (const ev of events) {
     let notified = false;
+    const topic = owner?.topic;
     if (topic && ev.note) {
       try {
         await sendNtfy({ ...ev.note, topic, click: link, imageUrl: color?.imageUrl });
@@ -414,9 +467,10 @@ Deno.serve(async (req) => {
     if (settings.backoffUntil && settings.backoffUntil > started) {
       return json({ skipped: "backoff", until: iso(settings.backoffUntil) });
     }
-    const synced = await syncWatchlists(db);
+    const owners = await loadOwners(db);
+    const synced = await syncWatchlists(db, owners);
     await planLoad(db, settings);
-    result = { synced, ...(await checkDueItems(db, settings)) };
+    result = { synced, ...(await checkDueItems(db, settings, owners)) };
     if (result.blocked) {
       // Stop everything for a while; hammering a block can turn it into a long ban.
       await db.from("app_settings").update({

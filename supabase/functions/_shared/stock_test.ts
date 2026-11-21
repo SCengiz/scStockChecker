@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { colorUrl, diffSizes, hotReason, istanbulHour, isWanted } from "./stock.ts";
+import { colorUrl, diffSizes, hotReason, inQuietHours, istanbulHour, isWanted, matchMySizes, quietEnd } from "./stock.ts";
 
 Deno.test("empty wanted list means any size", () => {
   assertEquals(isWanted([], "M"), true);
@@ -64,4 +64,21 @@ Deno.test("coming_soon does not count as in stock", () => {
 Deno.test("colorUrl adds v1", () => {
   assertEquals(colorUrl("https://www.zara.com/tr/tr/x-p1.html", "9"), "https://www.zara.com/tr/tr/x-p1.html?v1=9");
   assertEquals(colorUrl("https://www.zara.com/tr/tr/x-p1.html", null), "https://www.zara.com/tr/tr/x-p1.html");
+});
+
+Deno.test("matchMySizes picks letter, clothing and shoe sizes", () => {
+  const mine = { letter: "M", number: "38", shoe: "39" };
+  assertEquals(matchMySizes(["S", "M (US M)", "L"], mine), ["M (US M)"]);
+  assertEquals(matchMySizes(["34", "36", "38", "40"], mine), ["38"]);
+  assertEquals(matchMySizes(["37", "38", "39", "40"], mine), ["39"]);
+  assertEquals(matchMySizes(["1½ yaş", "2 yaş"], mine), []);
+});
+
+Deno.test("quiet hours wrap past midnight", () => {
+  assertEquals(inQuietHours(2, 1, 8), true);
+  assertEquals(inQuietHours(8, 1, 8), false);
+  assertEquals(inQuietHours(23, 22, 7), true);
+  assertEquals(inQuietHours(12, 22, 7), false);
+  // 02:30 Istanbul = 23:30 UTC; window ends 08:00 Istanbul = 05:00 UTC.
+  assertEquals(quietEnd(new Date("2026-11-21T23:30:00Z"), 8).toISOString(), "2026-11-22T05:00:00.000Z");
 });

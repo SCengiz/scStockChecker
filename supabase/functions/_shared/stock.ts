@@ -92,3 +92,44 @@ export function colorUrl(url: string, colorId: string | null): string {
   u.searchParams.set("v1", colorId);
   return u.toString();
 }
+
+/** The user's saved sizes (profiles.size_letter / size_number / size_shoe). */
+export interface MySizes {
+  letter: string | null;
+  number: string | null;
+  shoe: string | null;
+}
+
+/**
+ * Picks the product sizes that match the user's saved sizes. Letter sizes
+ * (XS–XXL) use `letter`; numeric sizes use `shoe` when the run has odd numbers
+ * (35, 37, …: shoes), otherwise `number` (clothing 34, 36, 38, …).
+ */
+export function matchMySizes(sizes: string[], mine: MySizes): string[] {
+  const base = (s: string) => s.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase();
+  const numeric = sizes.map(base).filter((s) => /^\d+$/.test(s)).map(Number);
+  const isShoeRun = numeric.some((n) => n % 2 === 1);
+  return sizes.filter((size) => {
+    const b = base(size);
+    if (/^\d+$/.test(b)) {
+      const want = isShoeRun ? mine.shoe : mine.number;
+      return want != null && base(want) === b;
+    }
+    return mine.letter != null && base(mine.letter) === b;
+  });
+}
+
+/** Hour-of-day window [start, end) in Istanbul time; may wrap past midnight. */
+export function inQuietHours(hour: number, start: number, end: number): boolean {
+  if (start === end) return false;
+  return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+}
+
+/** When the quiet window that contains `now` ends (Istanbul time, UTC+3, no DST). */
+export function quietEnd(now: Date, end: number): Date {
+  const hour = istanbulHour(now);
+  const hoursLeft = (end - hour + 24) % 24 || 24;
+  const t = new Date(now.getTime() + hoursLeft * 3_600_000);
+  t.setUTCMinutes(0, 0, 0);
+  return t;
+}

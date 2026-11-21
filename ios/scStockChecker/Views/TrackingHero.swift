@@ -10,18 +10,20 @@ struct TrackingHero: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let now = context.date
-            let lastCheck = store.items.compactMap(\.lastCheckedAt).max()
-            let inStock = store.items.filter { !$0.availableWanted.isEmpty }.count
-            let soon = store.items.filter { $0.stockState == .wantedComingSoon }.count
-            let fast = store.items.filter { $0.active && store.interval(of: $0) <= store.hotInterval }.count
+            let lastCheck = store.tracking.compactMap(\.lastCheckedAt).max()
+            let inStock = store.tracking.filter { !$0.availableWanted.isEmpty }.count
+            let soon = store.tracking.filter { $0.stockState == .wantedComingSoon }.count
+            let fast = store.tracking.filter { $0.active && store.interval(of: $0) <= store.hotInterval }.count
             HeroPanel(
                 eyebrow: now.formatted(Date.FormatStyle(locale: Locale(identifier: "tr_TR")).weekday(.wide).day().month(.wide)),
                 title: "Stok radarı",
                 status: paused
                     ? "Takip kapalı · Ayarlar'dan açabilirsiniz"
-                    : "\(store.items.filter(\.active).count) ürün izleniyor · son tarama \(agoText(lastCheck, now: now))",
-                statusColor: paused ? .gray : Palette.inStock,
-                statusAnimated: !paused
+                    : store.profile?.isQuiet(at: now) == true
+                    ? "Sessiz saatler · \(String(format: "%02d:00", store.profile?.quietEnd ?? 8))'de devam"
+                    : "\(store.tracking.filter(\.active).count) ürün izleniyor · son tarama \(agoText(lastCheck, now: now))",
+                statusColor: paused || store.profile?.isQuiet(at: now) == true ? .gray : Palette.inStock,
+                statusAnimated: !paused && store.profile?.isQuiet(at: now) != true
             ) {
                 EmptyView()
             } content: {
@@ -66,6 +68,7 @@ enum ItemFilter: String, CaseIterable, Identifiable {
     case soon = "Yakında"
     case priority = "Öncelikli"
     case paused = "Durdurulan"
+    case bought = "Alınanlar"
 
     var id: Self { self }
 
@@ -76,17 +79,20 @@ enum ItemFilter: String, CaseIterable, Identifiable {
         case .soon: Palette.soon
         case .priority: Palette.priority
         case .paused: .secondary
+        case .bought: Palette.soon
         }
     }
 
     @MainActor
     func includes(_ item: TrackedItem, store: Store) -> Bool {
+        if self == .bought { return item.isBought }
+        if item.isBought { return false }
         switch self {
-        case .all: true
-        case .inStock: !item.availableWanted.isEmpty
-        case .soon: item.stockState == .wantedComingSoon
-        case .priority: item.active && store.interval(of: item) <= store.hotInterval
-        case .paused: !item.active
+        case .all, .bought: return true
+        case .inStock: return !item.availableWanted.isEmpty
+        case .soon: return item.stockState == .wantedComingSoon
+        case .priority: return item.active && store.interval(of: item) <= store.hotInterval
+        case .paused: return !item.active
         }
     }
 }
