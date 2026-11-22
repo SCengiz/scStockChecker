@@ -46,6 +46,8 @@ final class Store {
     /// Check-frequency groups, built-in Normal and Öncelikli first.
     var tiers: [CheckTier] = []
     var settings: AppSettings?
+    /// Only admins may pause tracking for everyone or edit check tiers (enforced by the database).
+    var isAdmin = false
     var errorMessage: String?
     /// Bumped after every live reload, so screens with their own data (Log charts) refresh too.
     var liveTick = 0
@@ -208,10 +210,13 @@ final class Store {
             async let settings: [AppSettings] = supabase.from("app_settings").select().execute().value
             async let tiers: [CheckTier] = supabase.from("check_tiers")
                 .select().order("created_at").execute().value
+            struct AdminRow: Decodable { let user_id: UUID }
+            async let admins: [AdminRow] = supabase.from("admins").select().execute().value
             (self.items, self.watchlists, self.events, self.runs) = try await (items, lists, events, runs)
             self.settings = try await settings.first
             self.tiers = try await tiers.sorted { ($0.sortRank, $0.intervalSeconds) < ($1.sortRank, $1.intervalSeconds) }
             self.profile = try await profiles.first
+            self.isAdmin = !((try? await admins) ?? []).isEmpty
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription

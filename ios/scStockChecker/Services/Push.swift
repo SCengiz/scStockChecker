@@ -87,6 +87,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             return
         }
         guard let link = info["url"] as? String, let url = URL(string: link) else { return }
-        await MainActor.run { Push.shared.pendingURL = url }
+        // Straight to Zara (its app if installed); the app view is only the fallback.
+        let opened = await UIApplication.shared.open(url)
+        if !opened { await MainActor.run { Push.shared.pendingURL = url } }
     }
 }

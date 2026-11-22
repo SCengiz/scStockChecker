@@ -42,8 +42,11 @@ struct SettingsView: View {
                         Label("Stok takibi", systemImage: store.isPaused ? "pause.circle" : "dot.radiowaves.left.and.right")
                     }
                     .tint(Palette.inStock)
+                    .disabled(!store.isAdmin)
                 } footer: {
-                    Text(store.isPaused
+                    Text(!store.isAdmin
+                         ? "Takibi herkes için açıp kapatmak yöneticiye ait. Kendi ürünlerini ürün detayındaki \"Takip et\" anahtarıyla durdurabilirsin."
+                         : store.isPaused
                          ? "Takip kapalı: sunucu hiçbir ürünü kontrol etmiyor ve bildirim göndermiyor. Tek tek ürünleri ürün detayından veya ürüne basılı tutarak da durdurabilirsiniz."
                          : "Kapatınca tüm kontroller durur. Tek bir ürünü durdurmak için ürün detayındaki \"Takip et\" anahtarını veya ürüne basılı tutunca açılan menüyü kullanın.")
                 }
@@ -66,22 +69,25 @@ struct SettingsView: View {
                 Section {
                     LoadGauge()
                     ForEach(store.tiers) { tier in
-                        NavigationLink {
-                            TierEditView(tier: tier)
-                        } label: {
-                            TierRow(tier: tier, count: store.items.filter { store.tier(of: $0)?.id == tier.id }.count)
+                        let row = TierRow(tier: tier, count: store.items.filter { store.tier(of: $0)?.id == tier.id }.count)
+                        if store.isAdmin {
+                            NavigationLink { TierEditView(tier: tier) } label: { row }
+                                .deleteDisabled(tier.isBuiltIn)
+                        } else {
+                            row.deleteDisabled(true)
                         }
-                        .deleteDisabled(tier.isBuiltIn)
                     }
                     .onDelete { offsets in
                         for tier in offsets.map({ store.tiers[$0] }) where !tier.isBuiltIn {
                             Task { try? await store.deleteTier(tier) }
                         }
                     }
-                    NavigationLink {
-                        TierEditView(tier: nil)
-                    } label: {
-                        Label("Sıklık grubu ekle", systemImage: "plus.circle")
+                    if store.isAdmin {
+                        NavigationLink {
+                            TierEditView(tier: nil)
+                        } label: {
+                            Label("Sıklık grubu ekle", systemImage: "plus.circle")
+                        }
                     }
                 } header: {
                     FormHeader("Kontrol sıklığı")
