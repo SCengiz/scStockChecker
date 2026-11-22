@@ -96,7 +96,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    LabeledContent("Sürüm", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-")
+                    LabeledContent("Sürüm", value: [
+                        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-",
+                        (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).map { "(\($0))" } ?? "",
+                    ].joined(separator: " "))
                 } header: {
                     FormHeader("Uygulama")
                 }
