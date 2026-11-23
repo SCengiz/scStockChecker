@@ -439,3 +439,6 @@ verify_jwt = true
 
 [functions.send-test]
 verify_jwt = true
+
+[functions.udid]
+verify_jwt = false
