@@ -9,7 +9,7 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
   BrandError,
   type ProductInfo,
-  resolveAdapter,
+  type WishlistInfo,
 } from "../_shared/brands/index.ts";
 import { json } from "../_shared/cors.ts";
 import { notifyUser } from "../_shared/notify.ts";
@@ -220,6 +220,40 @@ async function planLoad(db: Db, s: Settings): Promise<void> {
 }
 
 /** 403/429 or a bot-protection page means the brand is blocking us. */
+/**
+ * Brand requests go through the resolve-link function instead of this one:
+ * Zara's bot protection has blocked the address check-stock runs from
+ * ("Access Denied"), while resolve-link runs from another one.
+ */
+async function viaResolver(
+  url: string,
+  onlyColor: string | null = null,
+): Promise<{ kind: string; product?: ProductInfo; wishlist?: WishlistInfo }> {
+  const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/resolve-link`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+    },
+    body: JSON.stringify({ url, onlyColor }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new BrandError(body?.error ?? `resolve-link HTTP ${res.status}`, res.status);
+  return body;
+}
+
+async function fetchProductVia(url: string, onlyColor: string | null): Promise<ProductInfo> {
+  const r = await viaResolver(url, onlyColor);
+  if (!r.product) throw new BrandError("Not a product link");
+  return r.product;
+}
+
+async function fetchWishlistVia(url: string): Promise<WishlistInfo> {
+  const r = await viaResolver(url);
+  if (!r.wishlist) throw new BrandError("Not a favourites link");
+  return r.wishlist;
+}
+
 function isBlocked(e: unknown): boolean {
   return e instanceof BrandError && (e.status === 403 || e.status === 429);
 }
@@ -271,11 +305,20 @@ async function refreshLists(
       : hasDue.has(l.id) || !l.last_synced_at || l.last_synced_at < syncDue)
   );
 
+  // The same brand list saved by two users (or twice) is read once per run;
+  // the query string (locale, utm_*) does not change which list it is.
+  const reads = new Map<string, Promise<WishlistInfo>>();
+  const readList = (raw: string) => {
+    const u = new URL(raw);
+    const key = `${u.origin}${u.pathname}`;
+    if (!reads.has(key)) reads.set(key, fetchWishlistVia(raw));
+    return reads.get(key)!;
+  };
+
   let synced = 0;
   await mapLimit(due, CONCURRENCY, async (list) => {
     try {
-      const { adapter, url } = resolveAdapter(list.url);
-      const wishlist = await adapter.fetchWishlist(url);
+      const wishlist = await readList(list.url);
       const { data: current, error: e1 } = await db
         .from("tracked_items").select("id, url, color_id").contains(
           "watchlist_ids",
@@ -453,8 +496,7 @@ async function checkDueItems(
   await mapLimit([...groups.entries()], CONCURRENCY, async ([url, rows]) => {
     let product: ProductInfo;
     try {
-      const { adapter, url: parsed } = resolveAdapter(url);
-      product = await adapter.fetchProduct(parsed, { onlyColor: rows[0].color_id });
+      product = await fetchProductVia(url, rows[0].color_id);
     } catch (e) {
       stats.failed += rows.length;
       if (isBlocked(e)) stats.blocked = errorText(e);

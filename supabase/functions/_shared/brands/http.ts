@@ -15,8 +15,10 @@ export async function getJson(url: string, acceptLanguage = "tr-TR,tr;q=0.9"): P
   });
   const type = res.headers.get("content-type") ?? "";
   if (!res.ok) {
-    await res.body?.cancel();
-    throw new BrandError(`HTTP ${res.status} for ${url}`, res.status);
+    // A short peek at the refusal tells a bot-protection block from a real error.
+    const peek = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160);
+    const server = res.headers.get("server") ?? "?";
+    throw new BrandError(`HTTP ${res.status} for ${url} [${server}] ${peek}`, res.status);
   }
   if (!type.includes("json")) {
     // Usually a bot-protection interstitial page instead of data.
