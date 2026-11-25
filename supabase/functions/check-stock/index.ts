@@ -454,7 +454,7 @@ async function checkDueItems(
     let product: ProductInfo;
     try {
       const { adapter, url: parsed } = resolveAdapter(url);
-      product = await adapter.fetchProduct(parsed);
+      product = await adapter.fetchProduct(parsed, { onlyColor: rows[0].color_id });
     } catch (e) {
       stats.failed += rows.length;
       if (isBlocked(e)) stats.blocked = errorText(e);

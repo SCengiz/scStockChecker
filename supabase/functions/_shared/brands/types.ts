@@ -43,7 +43,11 @@ export interface BrandAdapter {
   brand: string;
   matchesProduct(url: URL): boolean;
   matchesWishlist(url: URL): boolean;
-  fetchProduct(url: URL): Promise<ProductInfo>;
+  /**
+   * `onlyColor`: the caller needs just this colour (stock checks), so a brand that
+   * stores colours as separate products may skip the others.
+   */
+  fetchProduct(url: URL, opts?: { onlyColor?: string | null }): Promise<ProductInfo>;
   fetchWishlist(url: URL): Promise<WishlistInfo>;
 }
 

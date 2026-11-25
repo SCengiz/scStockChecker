@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { mango, mangoColorOf, parseMangoProduct } from "./mango.ts";
+import { colorReferences, mango, mangoColorOf, parseMangoProduct } from "./mango.ts";
 import { colorUrl } from "../stock.ts";
 
 const page = new URL("https://shop.mango.com/tr/tr/p/kadin/palto/buyuk-beden/el-yapımı-yun-kemerli-palto/37096727/99/00");
@@ -19,7 +19,7 @@ Deno.test("combines product, stock and prices", () => {
       colors: [{ id: "99", label: "Siyah", looks: { "00": { images: { B: { img: "/is/image/punto/37096727-99-900" } } } },
         sizes: [{ id: "20", label: "S" }, { id: "26", label: "2XL" }, { id: "30", label: "5XL" }] }],
     },
-    { colors: { "99": { sizes: { "20": { available: true }, "26": { available: false } } } } },
+    { "99": { sizes: { "20": { available: true }, "26": { available: false } } } },
     { "99": { default: { price: 6999.99, currency: "TRY" } } },
     page,
   );
@@ -29,4 +29,16 @@ Deno.test("combines product, stock and prices", () => {
   const c = info.colors[0];
   assertEquals([c.name, c.price, c.imageUrl], ["Siyah", 6999.99, "https://media.mango.com/is/image/punto/37096727-99-900"]);
   assertEquals(c.sizes.map((s) => s.availability), ["in_stock", "out_of_stock", "out_of_stock"]);
+});
+
+Deno.test("finds each colour's own reference from its images", () => {
+  const refs = colorReferences({
+    reference: "37096727",
+    colors: [
+      { id: "99", bulletImg: "/is/image/punto/37096727-99-020" },
+      { id: "35", bulletImg: "/is/image/punto/37036728-35-020" },
+      { id: "06", looks: {} },
+    ],
+  });
+  assertEquals([...refs], [["99", "37096727"], ["35", "37036728"], ["06", "37096727"]]);
 });

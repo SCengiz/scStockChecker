@@ -16,29 +16,51 @@ function isMangoHost(url: URL): boolean {
 // deno-lint-ignore no-explicit-any
 type Json = any;
 
-/** Combines Mango's product, stock and price responses into one ProductInfo. */
+function mainImage(c: Json): string | null {
+  const looks = c.looks ?? {};
+  const look = looks["00"] ?? Object.values(looks)[0] as Json;
+  const images = look?.images ?? {};
+  return images.B?.img ?? images.F?.img ?? (Object.values(images)[0] as Json)?.img ?? c.bulletImg ?? null;
+}
+
+/**
+ * Mango lists each colour of a garment, but a colour can be a separate product
+ * (its own 8-digit reference) with its own stock and prices. The reference is in
+ * the colour's image names: /is/image/punto/<reference>-<colour>-020.
+ */
+export function colorReferences(product: Json): Map<string, string> {
+  const refs = new Map<string, string>();
+  for (const c of product?.colors ?? []) {
+    const id = String(c.id);
+    const img = `${c.bulletImg ?? ""} ${mainImage(c) ?? ""}`;
+    const m = img.match(new RegExp(`/(\\d{8})-${id}-`));
+    refs.set(id, m?.[1] ?? String(product.reference));
+  }
+  return refs;
+}
+
+/**
+ * Builds a ProductInfo from Mango's product response plus stock and prices keyed by
+ * colour id (merged across references). Colours without stock or price data are
+ * left out: they were not fetched (or Mango no longer sells them).
+ */
 export function parseMangoProduct(
   product: Json,
-  stock: Json,
-  prices: Json,
+  stockByColor: Record<string, Json>,
+  pricesByColor: Record<string, Json>,
   pageUrl: URL,
 ): ProductInfo {
   if (!product?.reference || !Array.isArray(product.colors)) {
     throw new BrandError("Mango response has no product data");
   }
   let currency: string | null = null;
-  // Mango lists sibling products (other references) as colours too; stock and
-  // prices only cover this reference, so keep the colours they know about.
-  const own = product.colors.filter((c: Json) => stock?.colors?.[String(c.id)] || prices?.[String(c.id)]);
-  const colors: ColorInfo[] = (own.length ? own : product.colors).map((c: Json) => {
+  const known = product.colors.filter((c: Json) => stockByColor[String(c.id)] || pricesByColor[String(c.id)]);
+  const colors: ColorInfo[] = known.map((c: Json) => {
     const id = String(c.id);
-    const price = prices?.[id]?.default ?? prices?.[id];
+    const price = pricesByColor[id]?.default ?? pricesByColor[id];
     if (price?.currency) currency = String(price.currency);
-    const looks = c.looks ?? {};
-    const look = looks["00"] ?? Object.values(looks)[0] as Json;
-    const images = look?.images ?? {};
-    const img = images.B?.img ?? images.F?.img ?? (Object.values(images)[0] as Json)?.img ?? c.bulletImg;
-    const inStock = stock?.colors?.[id]?.sizes ?? {};
+    const img = mainImage(c);
+    const inStock = stockByColor[id]?.sizes ?? {};
     return {
       id,
       name: String(c.label ?? id),
@@ -51,6 +73,7 @@ export function parseMangoProduct(
       })),
     };
   });
+  if (!colors.length) throw new BrandError("Mango returned no stock for this product");
   const canonical = product.url ? new URL(product.url, pageUrl.origin).toString() : `${pageUrl.origin}${pageUrl.pathname}`;
   return {
     brand: "mango",
@@ -73,17 +96,36 @@ export const mango: BrandAdapter = {
     return false;
   },
 
-  async fetchProduct(url) {
+  async fetchProduct(url, opts) {
     const m = decodeURI(url.pathname).match(PRODUCT_PATH);
     if (!m) throw new BrandError("Not a Mango product URL");
     const [, country, lang, id] = m;
-    const q = `countryIso=${country.toUpperCase()}&channelId=shop&productId=${id}`;
+    const base = `countryIso=${country.toUpperCase()}&channelId=shop`;
     const al = `${lang}-${country.toUpperCase()},${lang};q=0.9`;
-    const [product, stock, prices] = await Promise.all([
-      getJson(`${API}/v4/products?${q}&languageIso=${lang}`, al),
-      getJson(`${API}/v3/stock/products?${q}`, al),
-      getJson(`${API}/v4/prices/products?${q}`, al),
-    ]);
+    const product = await getJson(`${API}/v4/products?${base}&languageIso=${lang}&productId=${id}`, al) as Json;
+
+    // A stock check needs one colour: ask only for its reference. Adding a link
+    // shows every colour, so ask for all of them.
+    const refs = colorReferences(product);
+    const wanted = opts?.onlyColor && refs.has(opts.onlyColor)
+      ? [refs.get(opts.onlyColor)!]
+      : [...new Set(refs.values())];
+    const stock: Record<string, Json> = {};
+    const prices: Record<string, Json> = {};
+    await Promise.all(wanted.map(async (ref) => {
+      const q = `${base}&productId=${ref}`;
+      const [s, p] = await Promise.all([
+        getJson(`${API}/v3/stock/products?${q}`, al) as Promise<Json>,
+        getJson(`${API}/v4/prices/products?${q}`, al) as Promise<Json>,
+      ]);
+      // Each reference answers for its own colours only.
+      for (const [color, owner] of refs) {
+        if (owner !== ref) continue;
+        if (s?.colors?.[color]) stock[color] = s.colors[color];
+        if (p?.[color]) prices[color] = p[color];
+      }
+    }));
+
     const info = parseMangoProduct(product, stock, prices, url);
     // The colour in the link comes first, so the app preselects it.
     const pinned = mangoColorOf(url);
