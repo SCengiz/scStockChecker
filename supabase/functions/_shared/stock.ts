@@ -90,11 +90,11 @@ export function pickColor(product: ProductInfo, colorId: string | null) {
   return product.colors.find((c) => c.id === colorId) ?? product.colors[0] ?? null;
 }
 
-/** Product page URL pinned to a colour (Zara's ?v1= parameter). */
+/** Product page URL pinned to a colour (Zara's ?v1=, Mango's ?c= parameter). */
 export function colorUrl(url: string, colorId: string | null): string {
   if (!colorId) return url;
   const u = new URL(url);
-  u.searchParams.set("v1", colorId);
+  u.searchParams.set(u.hostname.endsWith("mango.com") ? "c" : "v1", colorId);
   return u.toString();
 }
 

@@ -139,7 +139,7 @@ struct TrackedItem: Codable, Identifiable, Hashable {
 
     var productURL: URL? {
         guard var c = URLComponents(string: url) else { return nil }
-        if let colorId { c.queryItems = [URLQueryItem(name: "v1", value: colorId)] }
+        if let colorId { c.queryItems = [URLQueryItem(name: brand == "mango" ? "c" : "v1", value: colorId)] }
         return c.url
     }
 }
@@ -424,6 +424,7 @@ extension String {
     var brandDisplayName: String {
         switch self {
         case "zara": "Zara"
+        case "mango": "Mango"
         case "bershka": "Bershka"
         case "pullandbear": "Pull&Bear"
         case "stradivarius": "Stradivarius"

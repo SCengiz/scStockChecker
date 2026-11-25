@@ -14,11 +14,11 @@ struct GuideView: View {
 
     private let steps: [Step] = [
         Step(icon: "link.badge.plus", color: .pink, title: "Ürün ekle",
-             text: "Zara'da ürünü ya da favori listesini paylaş ile linkini kopyala. Sağ alttaki yuvarlak butona bas, linki yapıştır, bedenlerini seç."),
+             text: "Zara ya da Mango'da ürünü (Zara'da favori listesini de) paylaş ile linkini kopyala. Sağ alttaki yuvarlak butona bas, linki yapıştır, bedenlerini seç."),
         Step(icon: "dot.radiowaves.left.and.right", color: Palette.inStock, title: "Takip kendiliğinden",
              text: "Sunucu ürünlerini belirli aralıklarla kontrol eder. Uygulama kapalıyken de çalışır. Takibi Ayarlar'dan açıp kapatırsın."),
         Step(icon: "bell.badge.fill", color: .orange, title: "Bildirim al",
-             text: "İlk açılışta bildirimlere izin ver. Ayarlar › Bildirimler'deki \"Test bildirimi gönder\" ile dene. Bedenin stoğa girince, az kalınca ya da fiyat düşünce bildirim gelir. Bildirime basılı tut: \"Zara'da aç\" veya \"Aldım\"."),
+             text: "İlk açılışta bildirimlere izin ver. Ayarlar › Bildirimler'deki \"Test bildirimi gönder\" ile dene. Bedenin stoğa girince, az kalınca ya da fiyat düşünce bildirim gelir. Bildirime basılı tut: \"Mağazada aç\" veya \"Aldım\"."),
         Step(icon: "hand.tap.fill", color: Palette.priority, title: "Basılı tut",
              text: "Bir ürüne basılı tutunca: mağazada aç, takibi durdur, öncelikli yap, \"Aldım\" diye işaretle ya da sil."),
         Step(icon: "list.bullet.rectangle.portrait", color: .blue, title: "Listeler",

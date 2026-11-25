@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         // Long-press buttons on stock notifications (the server sets category STOCK).
-        let open = UNNotificationAction(identifier: "OPEN", title: "Zara'da aç",
+        let open = UNNotificationAction(identifier: "OPEN", title: "Mağazada aç",
                                         options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "bag.fill"))
         let bought = UNNotificationAction(identifier: "BOUGHT", title: "Aldım, takibi bitir",
                                           options: [], icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))

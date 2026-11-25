@@ -107,7 +107,7 @@ struct ItemsView: View {
             VStack(spacing: 10) {
                 Image(systemName: "bag.badge.plus").font(.largeTitle).foregroundStyle(.secondary)
                 Text("Henüz ürün yok").font(.headline)
-                Text("Sağ alttaki pembe + ile bir ürün ya da favori listesi linki ekleyin; Zara'da Paylaş menüsünden de ekleyebilirsiniz.")
+                Text("Sağ alttaki pembe + ile bir ürün ya da favori listesi linki ekleyin; Zara ya da Mango'da Paylaş menüsünden de ekleyebilirsiniz.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Button("Link ekle") { showAdd = true }.buttonStyle(.borderedProminent).padding(.top, 4)
             }

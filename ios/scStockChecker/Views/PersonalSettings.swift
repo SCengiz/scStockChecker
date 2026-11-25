@@ -120,7 +120,7 @@ struct QuietHoursSection: View {
 
     private var footer: String {
         guard let p = store.profile, p.quietEnabled else {
-            return "Açınca seçtiğiniz saatlerde ürünleriniz hiç kontrol edilmez: Zara'ya istek gitmez, bildirim gelmez. Bitişte kaldığı yerden devam eder."
+            return "Açınca seçtiğiniz saatlerde ürünleriniz hiç kontrol edilmez: mağazalara istek gitmez, bildirim gelmez. Bitişte kaldığı yerden devam eder."
         }
         let range = String(format: "%02d:00–%02d:00", p.quietStart, p.quietEnd)
         return p.isQuiet() ? "Şu an sessiz saatlerdesiniz (\(range)); kontroller bitişte başlayacak." : "Her gün \(range) arası (Türkiye saati) ürünleriniz kontrol edilmez."

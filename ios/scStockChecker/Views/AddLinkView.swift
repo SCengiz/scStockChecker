@@ -20,7 +20,7 @@ struct AddLinkView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("https://www.zara.com/…", text: $link, axis: .vertical)
+                    TextField("Zara ya da Mango linki", text: $link, axis: .vertical)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
