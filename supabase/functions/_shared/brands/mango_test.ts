@@ -9,7 +9,9 @@ Deno.test("matches Mango product links and reads the colour", () => {
   assertEquals(mangoColorOf(page), "99");
   assertEquals(mangoColorOf(new URL("https://shop.mango.com/tr/tr/p/kadin/palto/x/37096727?c=05")), "05");
   assertEquals(mango.matchesProduct(new URL("https://shop.mango.com/tr/tr/h/kadin")), false);
-  assertEquals(colorUrl("https://shop.mango.com/tr/tr/p/a/37096727", "99"), "https://shop.mango.com/tr/tr/p/a/37096727?c=99");
+  assertEquals(colorUrl("https://shop.mango.com/tr/tr/p/a/37096727", "99"), "https://shop.mango.com/tr/tr/p/a/37096727/99/00");
+  assertEquals(colorUrl("https://shop.mango.com/tr/tr/p/a/37096727/05/00?c=05", "99"), "https://shop.mango.com/tr/tr/p/a/37096727/99/00");
+  assertEquals(mangoColorOf(new URL("https://shop.mango.com/tr/tr/p/a/37096727/35/00")), "35");
 });
 
 Deno.test("combines product, stock and prices", () => {

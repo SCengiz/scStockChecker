@@ -139,7 +139,19 @@ struct TrackedItem: Codable, Identifiable, Hashable {
 
     var productURL: URL? {
         guard var c = URLComponents(string: url) else { return nil }
-        if let colorId { c.queryItems = [URLQueryItem(name: brand == "mango" ? "c" : "v1", value: colorId)] }
+        if let colorId {
+            if brand == "mango" {
+                // Mango's site only opens /<reference>/<colour>/00 links (?c= gets a 403).
+                var parts = c.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+                if let i = parts.lastIndex(where: { $0.count == 8 && $0.allSatisfy(\.isNumber) }) {
+                    parts = Array(parts[...i]) + [colorId, "00"]
+                    c.path = "/" + parts.joined(separator: "/")
+                }
+                c.queryItems = nil
+            } else {
+                c.queryItems = [URLQueryItem(name: "v1", value: colorId)]
+            }
+        }
         return c.url
     }
 }
