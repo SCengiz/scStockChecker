@@ -9,6 +9,8 @@ struct CartRequest: Identifiable, Equatable {
     let url: URL
     /// The size to add; empty just shows the page (signing in).
     var sizes: [String] = []
+    /// The user signs in on the page themself.
+    var isManual = false
 
     /// Only Zara for now; other brands keep opening in their own site or app.
     static func supports(_ url: URL) -> Bool {
@@ -47,7 +49,7 @@ final class CartModel {
 
     init(_ request: CartRequest) {
         self.request = request
-        status = request.sizes.count == 1 ? .preparing : ZaraAccount.canSignIn ? .signingIn : .browsing
+        status = request.sizes.count == 1 ? .preparing : ZaraAccount.canSignIn && !request.isManual ? .signingIn : .browsing
     }
 
     /// Zara's pages stay behind the progress screen until the user is needed.
@@ -80,7 +82,7 @@ final class CartModel {
         if isSignInPage {
             isLoading = false
             if step == .start { step = .signIn }
-            Task { await autoSignIn() }
+            if !request.isManual { Task { await autoSignIn() } }
             return
         }
         // Zara first serves a short untitled page that moves on to the product by itself.
@@ -427,7 +429,7 @@ struct StoreCartView: View {
     }
 }
 
-private struct StoreWebView: UIViewRepresentable {
+struct StoreWebView: UIViewRepresentable {
     let model: CartModel
 
     func makeCoordinator() -> Coordinator { Coordinator(model) }

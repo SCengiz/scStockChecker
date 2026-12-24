@@ -7,6 +7,9 @@ struct ZaraAccountView: View {
     @State private var password = ""
     @State private var failed = false
     @State private var justSaved = false
+    /// A sign-in running out of sight.
+    @State private var signIn: CartModel?
+    @State private var isChecking = false
     @AppStorage(ZaraAccount.signedInKey) private var isSignedIn = false
     @AppStorage(ZaraAccount.checkedAtKey) private var checkedAt = 0.0
 
@@ -23,10 +26,26 @@ struct ZaraAccountView: View {
                 if checkedAt > 0 {
                     LabeledContent("Son kontrol", value: Date(timeIntervalSince1970: checkedAt).formatted(.relative(presentation: .named)))
                 }
-                Button(isSignedIn ? "Oturumu kontrol et" : "Şimdi giriş yap", systemImage: "arrow.clockwise") { Self.openSignIn() }
+                switch signIn?.status {
+                case nil:
+                    Button(isSignedIn ? "Oturumu kontrol et" : "Giriş yap", systemImage: "arrow.clockwise") { startSignIn() }
+                case .signedIn:
+                    Label(isChecking ? "Oturum açık" : "Giriş yapıldı", systemImage: "checkmark.circle.fill")
+                        .font(.body.weight(.semibold)).foregroundStyle(Palette.inStock)
+                        .task {
+                            // Back to the button after it has been read.
+                            try? await Task.sleep(for: .seconds(4))
+                            if !Task.isCancelled { signIn = nil }
+                        }
+                case .preparing, .signingIn:
+                    HStack(spacing: 10) { ProgressView(); Text(isChecking ? "Kontrol ediliyor…" : "Giriş yapılıyor…").foregroundStyle(.secondary) }
+                default:
+                    Label("Giriş yapılamadı", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
+                    Button("Zara sayfasında kendim gireyim", systemImage: "safari") { openPage() }
+                }
                 if isSignedIn {
                     Button("Zara'dan çıkış yap", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                        Task { await ZaraAccount.signOut() }
+                        Task { signIn = nil; await ZaraAccount.signOut() }
                     }
                 }
             } footer: {
@@ -35,7 +54,7 @@ struct ZaraAccountView: View {
             if let saved {
                 Section {
                     if justSaved {
-                        Label("Kaydedildi, şimdi giriş yapılıyor…", systemImage: "checkmark.circle.fill")
+                        Label("Kaydedildi", systemImage: "checkmark.circle.fill")
                             .font(.body.weight(.semibold)).foregroundStyle(Palette.inStock)
                     }
                     LabeledContent("Kayıtlı hesap", value: saved)
@@ -61,11 +80,7 @@ struct ZaraAccountView: View {
                         email = ""
                         password = ""
                         justSaved = true
-                        // Long enough to read "Kaydedildi" before Zara's page covers it.
-                        Task {
-                            try? await Task.sleep(for: .seconds(1.5))
-                            Self.openSignIn()
-                        }
+                        startSignIn()
                     } else {
                         failed = true
                     }
@@ -80,13 +95,40 @@ struct ZaraAccountView: View {
         .navigationTitle("Zara hesabı")
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.success, trigger: justSaved) { _, new in new }
-        .onChange(of: checkedAt) { justSaved = false }
+        .sensoryFeedback(.success, trigger: signIn?.status) { _, new in new == .signedIn }
+        .background { hiddenPage }
         .alert("Kaydedilemedi, tekrar dene.", isPresented: $failed) {}
     }
 
-    static func openSignIn() {
-        guard let logon = URL(string: "https://www.zara.com/tr/tr/logon") else { return }
-        Push.shared.cartRequest = CartRequest(url: logon)
+    private static let logon = URL(string: "https://www.zara.com/tr/tr/logon")!
+
+    private func startSignIn() {
+        // Without a usable saved account only the user can sign in.
+        guard ZaraAccount.canSignIn || isSignedIn else { return openPage() }
+        isChecking = isSignedIn && !justSaved
+        signIn = CartModel(CartRequest(url: Self.logon))
+        signIn?.status = .signingIn
+    }
+
+    private func openPage() {
+        signIn = nil
+        Push.shared.cartRequest = CartRequest(url: Self.logon, isManual: true)
+    }
+
+    /// Zara's page has to be in the window to run; it is laid out full size but never seen.
+    @ViewBuilder private var hiddenPage: some View {
+        if let signIn, signIn.status == .signingIn {
+            StoreWebView(model: signIn)
+                .frame(width: 390, height: 760)
+                .opacity(0.01)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .id(signIn.request.id)
+                .task {
+                    try? await Task.sleep(for: .seconds(60))
+                    if !Task.isCancelled { signIn.showPage() }
+                }
+        }
     }
 }
 
