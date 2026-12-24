@@ -137,6 +137,13 @@ struct TrackedItem: Codable, Identifiable, Hashable {
     /// Wanted sizes that are in stock right now.
     var availableWanted: [StoredSize] { sizes.filter { isWanted($0.name) && $0.availability.isAvailable } }
 
+    /// The one picked size in stock, which can go straight to the cart (same rule as the
+    /// server's notifications). Nil with no picked size or several: the user chooses.
+    var cartSize: String? {
+        guard !wantedSizes.isEmpty, availableWanted.count == 1 else { return nil }
+        return availableWanted[0].name
+    }
+
     var productURL: URL? {
         guard var c = URLComponents(string: url) else { return nil }
         if let colorId {
