@@ -12,14 +12,6 @@ enum AppConfig {
 
     static var isConfigured: Bool { !supabaseURL.absoluteString.contains("YOUR-PROJECT") && !supabaseKey.contains("YOUR-") }
 
-    /// Optional test account from Local.xcconfig (AUTO_LOGIN_USER / AUTO_LOGIN_PASSWORD):
-    /// when set, the app signs in by itself instead of showing the login screen.
-    static var autoLogin: (user: String, password: String)? {
-        let user = (Bundle.main.object(forInfoDictionaryKey: "AutoLoginUser") as? String ?? "").trimmingCharacters(in: .whitespaces)
-        let password = Bundle.main.object(forInfoDictionaryKey: "AutoLoginPassword") as? String ?? ""
-        return user.isEmpty || password.isEmpty ? nil : (user, password)
-    }
-
     /// Keychain group shared by the app and its share extension, so both use the same session.
     static let keychainGroup = Bundle.main.object(forInfoDictionaryKey: "KeychainGroup") as? String
 }
@@ -108,10 +100,6 @@ final class Store {
     /// signed in across launches until they sign out.
     func start() async {
         for await (event, session) in supabase.auth.authStateChanges {
-            if event == .initialSession, session == nil, let login = AppConfig.autoLogin,
-               (try? await signIn(username: login.user, password: login.password)) != nil {
-                continue // the .signedIn event that follows carries the session
-            }
             // "Oturumu açık bırak" was off: a new launch starts signed out.
             if event == .initialSession, session != nil, !Self.keepSignedIn {
                 await signOut()

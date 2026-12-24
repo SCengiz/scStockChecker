@@ -32,8 +32,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.0.15"
-        CURRENT_PROJECT_VERSION: "16"
+        MARKETING_VERSION: "1.0.16"
+        CURRENT_PROJECT_VERSION: "17"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     info:
@@ -46,8 +46,6 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         SupabaseURL: $(SUPABASE_URL)
         SupabaseAnonKey: $(SUPABASE_ANON_KEY)
-        AutoLoginUser: $(AUTO_LOGIN_USER)
-        AutoLoginPassword: $(AUTO_LOGIN_PASSWORD)
         KeychainGroup: $(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).scStockChecker.shared
         PushEnabled: $(PUSH_ENABLED)
         # Only standard HTTPS: no export-compliance questions on each upload.
@@ -79,8 +77,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.0.15"
-        CURRENT_PROJECT_VERSION: "16"
+        MARKETING_VERSION: "1.0.16"
+        CURRENT_PROJECT_VERSION: "17"
     info:
       path: ShareExtension/Info.plist
       properties:
@@ -89,8 +87,6 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         SupabaseURL: $(SUPABASE_URL)
         SupabaseAnonKey: $(SUPABASE_ANON_KEY)
-        AutoLoginUser: $(AUTO_LOGIN_USER)
-        AutoLoginPassword: $(AUTO_LOGIN_PASSWORD)
         KeychainGroup: $(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).scStockChecker.shared
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services

@@ -10,10 +10,6 @@ SUPABASE_ANON_KEY = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
 BUNDLE_ID_PREFIX = com.example
 DEVELOPMENT_TEAM =
 
-// Optional test account: the app signs in with it automatically. Leave empty
-// here; set it only in Local.xcconfig.
-AUTO_LOGIN_USER =
-
 // Native iPhone notifications (APNs) need a paid Apple Developer team. With a
 // free Apple ID leave these as they are (notifications go through ntfy). With a
 // paid team, set in Local.xcconfig:
@@ -21,6 +17,5 @@ AUTO_LOGIN_USER =
 //   APP_ENTITLEMENTS = scStockChecker/Push.entitlements
 PUSH_ENABLED = NO
 APP_ENTITLEMENTS = scStockChecker/scStockChecker.entitlements
-AUTO_LOGIN_PASSWORD =
 
 #include? "Local.xcconfig"
