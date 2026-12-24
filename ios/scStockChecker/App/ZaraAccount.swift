@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import WebKit
 
 /// The user's own Zara sign-in, typed by them in Settings. It lives only in this iPhone's
 /// Keychain (never synced, never sent to our server, never logged) and is only ever
@@ -54,6 +55,24 @@ enum ZaraAccount {
     static var isBlocked: Bool {
         get { UserDefaults.standard.bool(forKey: blockedKey) }
         set { UserDefaults.standard.set(newValue, forKey: blockedKey) }
+    }
+
+    /// What Zara's page last showed: signed in or not, and when.
+    static let signedInKey = "zaraSignedIn"
+    static let checkedAtKey = "zaraCheckedAt"
+    static func note(signedIn: Bool) {
+        UserDefaults.standard.set(signedIn, forKey: signedInKey)
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: checkedAtKey)
+        if signedIn { isBlocked = false }
+    }
+
+    /// Signs out by clearing Zara's data from the app's web view; the saved account stays.
+    @MainActor static func signOut() async {
+        let store = WKWebsiteDataStore.default()
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let zara = await store.dataRecords(ofTypes: types).filter { $0.displayName.hasSuffix("zara.com") }
+        await store.removeData(ofTypes: types, for: zara)
+        note(signedIn: false)
     }
 
     static var canSignIn: Bool { email != nil && !isBlocked }

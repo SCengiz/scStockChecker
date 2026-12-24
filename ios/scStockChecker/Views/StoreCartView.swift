@@ -43,6 +43,7 @@ final class CartModel {
     private enum Step { case start, signIn, add, guestSignIn, idle }
     @ObservationIgnored private var step = Step.start
     @ObservationIgnored private var isAutoSigningIn = false
+    @ObservationIgnored private var hasRetried = false
 
     init(_ request: CartRequest) { self.request = request }
 
@@ -79,7 +80,11 @@ final class CartModel {
         switch step {
         case .start:
             step = .idle
-            guard let size else { return }
+            guard let size else {
+                // Opened from Settings while still signed in: Zara goes straight to the account.
+                if await signInState() == "signed-in" { status = .signedIn }
+                return
+            }
             // Signed out with a saved account: sign in first, so the size goes to its cart.
             if ZaraAccount.canSignIn, await signInState() == "guest" {
                 step = .signIn
@@ -123,7 +128,7 @@ final class CartModel {
           : document.querySelector('a[href$="/logon"]') ? 'guest' : 'signed-in';
         """, arguments: [:], in: nil, contentWorld: .defaultClient) as? String
         CartLog.add("sign-in: \(state ?? "nil") | \(webView?.url?.path ?? "")")
-        if state == "signed-in" { ZaraAccount.isBlocked = false }
+        if state == "signed-in" || state == "guest" { ZaraAccount.note(signedIn: state == "signed-in") }
         return state ?? "unknown"
     }
 
@@ -224,8 +229,13 @@ final class CartModel {
             status = .guest(size)
             step = .guestSignIn
             signIn()
+        case "not-added" where !hasRetried:
+            // Zara's own count says nothing went in: one more try on a fresh page.
+            hasRetried = true
+            step = .add
+            webView.load(URLRequest(url: request.url))
         default:
-            // Never retried: the product opens in the Zara app and the user picks the size.
+            // Not tried again: the product opens in the Zara app and the user picks the size.
             _ = await UIApplication.shared.open(request.url)
             isDone = true
         }
@@ -239,7 +249,7 @@ final class CartModel {
       return null;
     };
     // The header offers "GİRİŞ YAP" only while signed out.
-    const done = ok => !ok ? 'not-added' : document.querySelector('a[href$="/logon"]') ? 'added-guest' : 'added';
+    const done = ok => ok === null ? 'unknown' : !ok ? 'not-added' : document.querySelector('a[href$="/logon"]') ? 'added-guest' : 'added';
     // Asks the shop itself: the number in the header can lag behind.
     const count = async () => {
       try {
@@ -248,8 +258,9 @@ final class CartModel {
       } catch { return -1; }
     };
     const more = async before => {
-      for (let i = 0; i < 8; i++) { await wait(1000); if (await count() > before) return true; }
-      return false;
+      let last = -1;
+      for (let i = 0; i < 8; i++) { await wait(1000); last = await count(); if (before >= 0 && last > before) return true; }
+      return before >= 0 && last === before ? false : null;
     };
     const norm = s => s.toLocaleLowerCase('tr').replace(/\\s+/g, ' ').trim();
     const short = s => norm(s).replace(/\\s*\\(.*\\)$/, '');
@@ -290,6 +301,8 @@ struct StoreCartView: View {
                 .ignoresSafeArea(edges: .bottom)
                 .safeAreaInset(edge: .top, spacing: 0) { banner }
                 .overlay { if model.isLoading { ProgressView().controlSize(.large) } }
+                .overlay { if model.status == .signedIn { signedIn } }
+                .sensoryFeedback(.success, trigger: model.status) { _, new in new == .signedIn }
                 .onChange(of: model.isDone) { _, done in if done { dismiss() } }
                 .navigationTitle("Zara")
                 .navigationBarTitleDisplayMode(.inline)
@@ -300,6 +313,23 @@ struct StoreCartView: View {
                         Button("Sepet", systemImage: "bag") { model.openCart() }
                     }
                 }
+        }
+    }
+
+    /// Signing in from Settings is done: say so, then close.
+    private var signedIn: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Palette.inStock)
+            Text("Giriş yapıldı").font(.title2.bold())
+            Text("Zara hesabın bağlı. Tek beden gelince doğrudan sepetine eklenecek.")
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(28)
+        .frame(maxWidth: 300)
+        .background(.regularMaterial, in: .rect(cornerRadius: 24))
+        .task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { dismiss() }
         }
     }
 

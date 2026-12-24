@@ -138,12 +138,11 @@ struct SettingsView: View {
                     }
                 }
             }
-            if let logon = URL(string: "https://www.zara.com/tr/tr/logon") {
-                Button { Push.shared.cartRequest = CartRequest(url: logon) } label: {
-                    Label("Zara hesabına giriş yap", systemImage: "bag")
-                }
-                NavigationLink { ZaraAccountView() } label: {
-                    Label("Otomatik Zara girişi", systemImage: "key")
+            NavigationLink { ZaraAccountView() } label: {
+                HStack {
+                    Label("Zara hesabı", systemImage: "bag")
+                    Spacer()
+                    ZaraStatusPill()
                 }
             }
             Button {
