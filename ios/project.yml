@@ -32,8 +32,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.0.16"
-        CURRENT_PROJECT_VERSION: "17"
+        MARKETING_VERSION: "1.0.17"
+        CURRENT_PROJECT_VERSION: "18"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     info:
@@ -51,7 +51,6 @@ targets:
         # Only standard HTTPS: no export-compliance questions on each upload.
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [remote-notification]
-        NSLocationWhenInUseUsageDescription: Ürünün bulunduğu en yakın mağazaları göstermek için konumun kullanılır.
 
   # "Paylaş → Stokçu Şefika": add a product or list straight from the Zara app.
   ShareExtension:
@@ -77,8 +76,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.0.16"
-        CURRENT_PROJECT_VERSION: "17"
+        MARKETING_VERSION: "1.0.17"
+        CURRENT_PROJECT_VERSION: "18"
     info:
       path: ShareExtension/Info.plist
       properties:
