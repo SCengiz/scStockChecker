@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             try? await Store.markBought(true, itemId: id)
             return
         }
+        CartLog.add("tapped: \(response.actionIdentifier) sizes=\(info["sizes"] ?? "none") url=\(info["url"] ?? "none")")
         guard let link = info["url"] as? String, let url = URL(string: link) else { return }
         // One size came in at Zara: put it in the cart, then the Zara app opens on the cart.
         if let sizes = info["sizes"] as? [String], sizes.count == 1, CartRequest.supports(url) {

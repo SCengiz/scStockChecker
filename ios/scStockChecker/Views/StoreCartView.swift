@@ -16,6 +16,18 @@ struct CartRequest: Identifiable, Equatable {
     }
 }
 
+/// Steps of the last cart attempts, kept on this iPhone only (Library/Caches/cart.log).
+enum CartLog {
+    static func add(_ text: String) {
+        #if DEBUG
+        let file = URL.cachesDirectory.appending(path: "cart.log")
+        let old = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        try? (String(old.suffix(8000)) + "\(Date.now.formatted(.iso8601)) \(text)\n").write(to: file, atomically: true, encoding: .utf8)
+        print("CART \(text)")
+        #endif
+    }
+}
+
 @MainActor
 @Observable
 final class CartModel {
@@ -45,9 +57,11 @@ final class CartModel {
     }
 
     func pageLoaded() {
+        CartLog.add("page: \(webView?.title ?? "nil") | \(webView?.url?.path ?? "")")
         // Zara first serves a short untitled page that moves on to the product by itself.
         guard webView?.title?.isEmpty == false else { return }
         isLoading = false
+        if case .guest(let size) = status { Task { await finishIfSignedIn(size) } }
         guard !started else { return }
         started = true
         if request.sizes.count == 1 { Task { await add(request.sizes[0]) } }
@@ -56,6 +70,18 @@ final class CartModel {
     func signIn() {
         guard let logon = cartURL?.deletingLastPathComponent().deletingLastPathComponent().appending(path: "logon") else { return }
         webView?.load(URLRequest(url: logon))
+    }
+
+    /// After the user signs in here, the cart is the account's own: hand over to the app.
+    private func finishIfSignedIn(_ size: String) async {
+        let state = try? await webView?.evaluateJavaScript("""
+        /logon|signup|identity|oauth/.test(location.pathname) || !document.querySelector('a[href*="/shop/cart"]') ? 'signing-in'
+          : document.querySelector('a[href$="/logon"]') ? 'guest' : 'signed-in'
+        """) as? String
+        CartLog.add("sign-in: \(state ?? "nil") | \(webView?.url?.path ?? "")")
+        guard state == "signed-in", case .guest = status else { return }
+        status = .added(size)
+        await openCartInZaraApp()
     }
 
     /// Zara's app takes /shop/cart links; without the app the cart stays in this page.
@@ -78,17 +104,16 @@ final class CartModel {
         } catch {
             result = "error: \((error as NSError).userInfo)"
         }
-        #if DEBUG
-        print("CART result:", result ?? "nil", "|", webView.url?.absoluteString ?? "", "|", webView.title ?? "")
-        #endif
+        CartLog.add("result: \(result ?? "nil") | \(size) | \(webView.url?.absoluteString ?? "") | \(webView.title ?? "")")
         switch result {
         case "added":
             status = .added(size)
             await openCartInZaraApp()
         case "added-guest":
             // A signed-out cart exists only in this page; the Zara app would show an empty one.
+            // Signing in moves it to the account's cart.
             status = .guest(size)
-            openCart()
+            signIn()
         default:
             // Never retried: the product opens in the Zara app and the user picks the size.
             _ = await UIApplication.shared.open(request.url)
@@ -105,8 +130,17 @@ final class CartModel {
     };
     // The header offers "GİRİŞ YAP" only while signed out.
     const done = ok => !ok ? 'not-added' : document.querySelector('a[href$="/logon"]') ? 'added-guest' : 'added';
-    const count = () => Math.max(0, ...[...document.querySelectorAll('a[href*="/shop/cart"]')]
-      .map(a => parseInt(a.innerText.trim(), 10) || 0));
+    // Asks the shop itself: the number in the header can lag behind.
+    const count = async () => {
+      try {
+        const store = location.pathname.split('/').slice(1, 3).join('/');
+        return (await (await fetch(`/${store}/cart/count?ajax=true`)).json()).totalCount ?? -1;
+      } catch { return -1; }
+    };
+    const more = async before => {
+      for (let i = 0; i < 8; i++) { await wait(1000); if (await count() > before) return true; }
+      return false;
+    };
     const norm = s => s.toLocaleLowerCase('tr').replace(/\\s+/g, ' ').trim();
     const short = s => norm(s).replace(/\\s*\\(.*\\)$/, '');
 
@@ -114,10 +148,10 @@ final class CartModel {
       'button[data-qa-action="open-size-selector"], button[data-qa-action="direct-add-to-cart"]'), 12000);
     if (!add) return 'no-add-button';
     await wait(800);
-    const before = count();
+    const before = await count();
     add.click();
     // One-size products (bags) go to the cart without a size list.
-    if (add.dataset.qaAction === 'direct-add-to-cart') return done(await until(() => count() > before, 8000));
+    if (add.dataset.qaAction === 'direct-add-to-cart') return done(await more(before));
     const rows = await until(() => {
       const found = [...document.querySelectorAll('button.size-selector-sizes-size__button')];
       return found.length ? found : null;
@@ -129,7 +163,7 @@ final class CartModel {
     if (hits.length !== 1) return 'size-not-found';
     if (!/in-stock|low-on-stock/.test(hits[0].dataset.qaAction ?? '')) return 'sold-out';
     hits[0].click();
-    return done(await until(() => count() > before, 8000));
+    return done(await more(before));
     """
 }
 
@@ -166,7 +200,7 @@ struct StoreCartView: View {
         case .added(let size): note("\(size) beden sepete eklendi", "checkmark.circle.fill", Palette.inStock)
         case .guest(let size):
             VStack(spacing: 0) {
-                note("\(size) beden eklendi ama Zara hesabına giriş yapmadın; Zara uygulamasındaki sepette görünmez.", "exclamationmark.triangle.fill", Palette.warning)
+                note("\(size) beden eklendi. Zara uygulamasındaki sepetine geçmesi için aynı hesapla burada bir kez giriş yap.", "person.crop.circle.badge.exclamationmark", Palette.warning)
                 HStack {
                     Button("Giriş yap") { model.signIn() }.buttonStyle(.borderedProminent)
                     Button("Zara'da sepeti aç") { Task { await model.openCartInZaraApp() } }.buttonStyle(.bordered)
