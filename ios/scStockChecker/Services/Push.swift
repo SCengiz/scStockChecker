@@ -17,6 +17,8 @@ final class Push {
     private(set) var token: String?
     /// Product link from a tapped notification, opened by the main view.
     var pendingURL: URL?
+    /// Restock tapped in a notification, shown in the in-app Zara page.
+    var cartRequest: CartRequest?
 
     /// Asks once for permission, then registers with Apple; called after sign-in.
     func start() async {
@@ -87,7 +89,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             return
         }
         guard let link = info["url"] as? String, let url = URL(string: link) else { return }
-        // Straight to Zara (its app if installed); the app view is only the fallback.
+        // A Zara restock opens inside the app, where its size can go straight to the cart.
+        if let sizes = info["sizes"] as? [String], !sizes.isEmpty, CartRequest.supports(url) {
+            await MainActor.run { Push.shared.cartRequest = CartRequest(url: url, sizes: sizes) }
+            return
+        }
+        // Everything else goes to the store (its app if installed); the app view is only the fallback.
         let opened = await UIApplication.shared.open(url)
         if !opened { await MainActor.run { Push.shared.pendingURL = url } }
     }

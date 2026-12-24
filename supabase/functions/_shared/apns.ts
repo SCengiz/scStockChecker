@@ -17,6 +17,8 @@ export interface Push {
   threadId?: string;
   /** Tracked item, for the notification's buttons ("Aldım"). */
   itemId?: string;
+  /** Sizes that came in; the app adds a single one to the cart. */
+  sizes?: string[];
   /** Test notification: the app's "Aldım" button does nothing. */
   test?: boolean;
 }
@@ -100,6 +102,7 @@ export async function sendPush(
     },
     url: push.url,
     item_id: push.itemId,
+    ...(push.sizes?.length ? { sizes: push.sizes } : {}),
     ...(push.test ? { test: true } : {}),
   };
   const res = await fetch(`https://${host}/3/device/${device.token}`, {

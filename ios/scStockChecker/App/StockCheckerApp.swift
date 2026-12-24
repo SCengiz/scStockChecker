@@ -11,7 +11,15 @@ struct StockCheckerApp: App {
             RootView()
                 .environment(store)
                 .preferredColorScheme(theme.colorScheme)
+                .fullScreenCover(item: Bindable(Push.shared).cartRequest) { StoreCartView(request: $0).id($0.id) }
                 .task {
+                    #if DEBUG
+                    // Try the cart page without a notification: CART_TEST="<url>|<size>[,<size>]".
+                    if let raw = ProcessInfo.processInfo.environment["CART_TEST"]?.split(separator: "|"), raw.count == 2,
+                       let url = URL(string: String(raw[0])) {
+                        Push.shared.cartRequest = CartRequest(url: url, sizes: raw[1].split(separator: ",").map(String.init))
+                    }
+                    #endif
                     AppDelegate.onToken = { token in Task { await store.saveDeviceToken(token) } }
                     await store.start()
                 }

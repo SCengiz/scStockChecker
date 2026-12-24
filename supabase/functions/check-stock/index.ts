@@ -687,6 +687,7 @@ async function applyResult(
         priority: ev.note.priority,
         threadId: item.id,
         itemId: item.id,
+        sizes: ev.kind === "in_stock" ? ev.sizes : undefined,
       })
       : false;
     await db.from("stock_events").insert(ev.sizes.map((size) => ({

@@ -13,6 +13,8 @@ export interface Message {
   threadId?: string;
   /** Tracked item; adds the "Zara'da aç" / "Aldım" buttons. */
   itemId?: string;
+  /** Sizes that came in (restocks only). */
+  sizes?: string[];
   test?: boolean;
 }
 
@@ -33,6 +35,7 @@ export async function notifyUser(
     timeSensitive: (m.priority ?? 4) >= 5,
     threadId: m.threadId,
     itemId: m.itemId,
+    sizes: m.sizes,
     test: m.test,
   };
   const results = await Promise.all(

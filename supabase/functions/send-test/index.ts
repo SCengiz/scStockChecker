@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
     ).map((z) => z.name);
   const rows = (items ?? []) as Row[];
   const item = rows.find((r) => inStock(r).length) ?? rows[0];
-  const sizes = item ? inStock(item).slice(0, 2) : [];
+  const sizes = item ? inStock(item).slice(0, 1) : [];
   const price = item?.price == null ? "" : new Intl.NumberFormat("tr-TR", {
     style: "currency",
     currency: item.currency ?? "TRY",
@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
       ? {
         title: `🟢 ${
           sizes.length ? sizes.join(", ") : "Bedenin"
-        } stokta! Zara: ${item.name}`,
+        } stokta! ${item.name}`,
         body: `${
           [price, item.color_name].filter(Boolean).join(" · ")
         } · (Test bildirimi)`,
@@ -74,6 +74,7 @@ Deno.serve(async (req) => {
         priority: 5,
         threadId: item.id,
         itemId: item.id,
+        sizes,
         test: true,
       }
       : {

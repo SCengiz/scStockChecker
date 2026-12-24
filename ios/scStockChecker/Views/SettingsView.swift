@@ -138,6 +138,11 @@ struct SettingsView: View {
                     }
                 }
             }
+            if let logon = URL(string: "https://www.zara.com/tr/tr/logon") {
+                Button { Push.shared.cartRequest = CartRequest(url: logon) } label: {
+                    Label("Zara hesabına giriş yap", systemImage: "bag")
+                }
+            }
             Button {
                 Task { await sendTest() }
             } label: {
@@ -151,7 +156,7 @@ struct SettingsView: View {
         } header: {
             FormHeader("Bildirimler")
         } footer: {
-            Text("Bedenin stoğa girince iPhone'una bildirim gelir. Stok bildirimleri \"zamana duyarlı\" gönderilir, Odak modundayken de gelir.")
+            Text("Bedenin stoğa girince iPhone'una bildirim gelir. Stok bildirimleri \"zamana duyarlı\" gönderilir, Odak modundayken de gelir. Zara'da tek beden geldiyse bildirime basınca o beden sepete eklenir; test bildirimi de gerçek bir ürünü sepete ekler.")
         }
         .task { await push.refreshStatus() }
     }
