@@ -168,9 +168,20 @@ final class CartModel {
         defer { isAutoSigningIn = false }
         if step == .signIn { status = .signingIn }
         var sent: Set<String> = []
+        var triedPasswordPage = false
         for _ in 0..<50 {
             guard isSignInPage, let webView else { return }
             let field = await fill(webView, "", nil)
+            // Sending only the address makes Zara email a code; its password page asks for both at once.
+            if field == "email", !triedPasswordPage, let url = webView.url,
+               var page = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                triedPasswordPage = true
+                page.path = "/login/password"
+                if let url = page.url { webView.load(URLRequest(url: url)) }
+                CartLog.add("auto sign-in: password page")
+                try? await Task.sleep(for: .seconds(1))
+                continue
+            }
             if let field, !sent.contains(field) {
                 sent.insert(field)
                 if field == "password" { ZaraAccount.isBlocked = true }
