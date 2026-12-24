@@ -203,6 +203,8 @@ struct Profile: Codable {
     var quietEnabled: Bool
     var quietStart: Int
     var quietEnd: Int
+    /// The user's own tracking switch: none of their products are checked while true.
+    var paused: Bool
 
     var mySizes: MySizes { MySizes(letter: sizeLetter, number: sizeNumber, shoe: sizeShoe) }
 
@@ -216,6 +218,7 @@ struct Profile: Codable {
     }
 
     enum CodingKeys: String, CodingKey {
+        case paused
         case sizeLetter = "size_letter"
         case sizeNumber = "size_number"
         case sizeShoe = "size_shoe"
@@ -236,7 +239,7 @@ struct AppSettings: Codable {
     /// All checks are paused until then after the brand started blocking us.
     let backoffUntil: Date?
     let backoffReason: String?
-    /// Master switch: no checks at all while true.
+    /// Kept by the server: true while nobody is tracking.
     let paused: Bool
 
     enum CodingKeys: String, CodingKey {

@@ -28,6 +28,8 @@
 	<false/>
 	<key>KeychainGroup</key>
 	<string>$(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).scStockChecker.shared</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Ürünün bulunduğu en yakın mağazaları göstermek için konumun kullanılır.</string>
 	<key>PushEnabled</key>
 	<string>$(PUSH_ENABLED)</string>
 	<key>SupabaseAnonKey</key>

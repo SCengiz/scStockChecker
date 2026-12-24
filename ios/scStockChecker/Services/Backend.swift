@@ -353,14 +353,15 @@ final class Store {
         await reload()
     }
 
-    /// Turns all server-side checking off or on (shared by all users).
+    /// Turns the checks of this user's products off or on; other users are not affected.
     func setPaused(_ paused: Bool) async throws {
+        guard let userId else { return }
         struct Patch: Encodable { let paused: Bool }
-        try await supabase.from("app_settings").update(Patch(paused: paused)).eq("id", value: 1).execute()
+        try await supabase.from("profiles").update(Patch(paused: paused)).eq("user_id", value: userId).execute()
         await reload()
     }
 
-    var isPaused: Bool { settings?.paused ?? false }
+    var isPaused: Bool { profile?.paused ?? false }
 
     func setAutoPriority(_ on: Bool, for itemIds: [UUID]) async throws {
         try await supabase.from("tracked_items").update(["auto_priority": on]).in("id", values: itemIds).execute()

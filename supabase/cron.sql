@@ -25,11 +25,13 @@ select cron.schedule(
     body := '{}'::jsonb,
     timeout_milliseconds := 120000
   )
-  -- Only call when something is due. While the app's master switch is off, only
-  -- newly added lists are read (once).
+  -- Only call when something is due. Users who switched their tracking off are
+  -- left out; only their newly added lists are read (once).
   where exists (select 1 from public.watchlists where last_synced_at is null)
     or (not (select paused from public.app_settings where id = 1)
-      and (exists (select 1 from public.tracked_items where active and (next_check_at is null or next_check_at <= now() + interval '3 seconds'))
-        or exists (select 1 from public.watchlists where last_synced_at < now() - interval '5 minutes')));
+      and (exists (select 1 from public.tracked_items i where active and (next_check_at is null or next_check_at <= now() + interval '3 seconds')
+          and not exists (select 1 from public.profiles p where p.user_id = i.user_id and p.paused))
+        or exists (select 1 from public.watchlists w where last_synced_at < now() - interval '5 minutes'
+          and not exists (select 1 from public.profiles p where p.user_id = w.user_id and p.paused))));
   $$
 );

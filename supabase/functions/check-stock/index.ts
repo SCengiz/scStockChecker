@@ -71,6 +71,8 @@ interface History {
 interface Owner {
   mine: MySizes;
   autoSizes: boolean;
+  /** The user switched their own tracking off. */
+  paused: boolean;
   /** End of the current quiet window, or null when the user is not in quiet hours. */
   quietUntil: Date | null;
 }
@@ -80,12 +82,13 @@ async function loadOwners(
   now = new Date(),
 ): Promise<Map<string, Owner>> {
   const { data } = await db.from("profiles").select(
-    "user_id, size_letter, size_number, size_shoe, auto_sizes, quiet_enabled, quiet_start, quiet_end",
+    "user_id, size_letter, size_number, size_shoe, auto_sizes, quiet_enabled, quiet_start, quiet_end, paused",
   );
   const hour = istanbulHour(now);
   return new Map((data ?? []).map((p) => [p.user_id, {
     mine: { letter: p.size_letter, number: p.size_number, shoe: p.size_shoe },
     autoSizes: p.auto_sizes,
+    paused: p.paused,
     quietUntil:
       p.quiet_enabled && inQuietHours(hour, p.quiet_start, p.quiet_end)
         ? quietEnd(now, p.quiet_end)
@@ -183,12 +186,19 @@ function intervalFor(item: Item, hot: boolean, s: Settings): number {
  * under MAX_REQUESTS_PER_MINUTE. Products tracked several times count once
  * (at their fastest rate), and so does each favourites list. Saves the result so the app can show it.
  */
-async function planLoad(db: Db, s: Settings): Promise<void> {
+async function planLoad(
+  db: Db,
+  s: Settings,
+  owners: Map<string, Owner>,
+): Promise<void> {
   const { data } = await db.from("tracked_items")
-    .select("url, color_id, watchlist_ids, tier_id, auto_priority, hot_reason")
+    .select(
+      "user_id, url, color_id, watchlist_ids, tier_id, auto_priority, hot_reason",
+    )
     .eq("active", true);
   const fastest = new Map<string, number>();
   for (const it of data ?? []) {
+    if (owners.get(it.user_id)?.paused) continue;
     // A favourites list is one request for all its items, at its fastest item's rate.
     const ids: string[] = it.watchlist_ids ?? [];
     const keys = ids.length
@@ -301,6 +311,8 @@ async function refreshLists(
   const due = (lists ?? []).filter((l) =>
     // No requests at all for users in their quiet hours.
     !owners.get(l.user_id)?.quietUntil &&
+    // A paused user's new list is still read once, so its products show up.
+    (!owners.get(l.user_id)?.paused || !l.last_synced_at) &&
     (onlyNew
       ? !l.last_synced_at
       : hasDue.has(l.id) || !l.last_synced_at || l.last_synced_at < syncDue)
@@ -473,6 +485,7 @@ async function checkDueItems(
   const sleeping = new Map<string, string[]>();
   const due: Item[] = [];
   for (const it of (items ?? []) as Item[]) {
+    if (owners.get(it.user_id)?.paused) continue; // still due when switched on again
     const until = owners.get(it.user_id)?.quietUntil;
     if (until) {
       sleeping.set(iso(until), [...(sleeping.get(iso(until)) ?? []), it.id]);
@@ -705,19 +718,24 @@ async function applyResult(
 }
 
 /** Warn every user (at most hourly) when some items could not be read for a while. */
-async function alertIfFailing(db: Db, settings: Settings) {
+async function alertIfFailing(
+  db: Db,
+  settings: Settings,
+  owners: Map<string, Owner>,
+) {
   if (
     settings.lastHealthAlert &&
     Date.now() - settings.lastHealthAlert.getTime() < 3_600_000
   ) return;
   const cutoff = iso(new Date(Date.now() - FAILING_ALERT_MINUTES * 60_000));
-  const { data: failing } = await db.from("tracked_items")
+  const { data } = await db.from("tracked_items")
     .select("user_id, name, last_error")
     .eq("active", true)
     .not("last_error", "is", null)
     .or(`last_ok_at.is.null,last_ok_at.lt.${cutoff}`)
-    .limit(20);
-  if (!failing?.length) return;
+    .limit(200);
+  const failing = (data ?? []).filter((f) => !owners.get(f.user_id)?.paused);
+  if (!failing.length) return;
 
   await db.from("app_settings").update({ last_health_alert_at: iso() }).eq(
     "id",
@@ -778,7 +796,7 @@ Deno.serve(async (req) => {
       if (!synced && !stats.failed) return json({ skipped: "paused" });
       result = { synced, ...stats };
     } else {
-      await planLoad(db, settings);
+      await planLoad(db, settings, owners);
       const synced = await refreshLists(db, settings, owners, stats);
       // Items left due (single products, or list items the list response missed).
       if (!stats.blocked) await checkDueItems(db, settings, owners, stats);
@@ -793,7 +811,7 @@ Deno.serve(async (req) => {
       error =
         `Engellendi, kontroller ${BACKOFF_MINUTES} dk durduruldu: ${result.blocked}`;
     }
-    await alertIfFailing(db, settings);
+    await alertIfFailing(db, settings, owners);
   } catch (e) {
     error = errorText(e);
     console.error(error);

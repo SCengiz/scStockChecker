@@ -15,6 +15,8 @@ struct ItemDetailView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header(item)
                     sizes(item)
+                    if StoreStockCard.supports(item) { StoreStockCard(item: item) }
+                    PriceHistoryCard(item: item)
                     TargetPriceCard(item: item)
                     frequency(item)
                     history(item)
