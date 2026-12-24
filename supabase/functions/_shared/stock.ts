@@ -24,6 +24,14 @@ export function isWanted(wanted: string[], size: string): boolean {
   return wanted.length === 0 || wanted.some((w) => norm(w) === norm(size) || base(w) === base(size));
 }
 
+/**
+ * The size a tapped restock may put in the cart by itself: the only one that came
+ * in, and one the user picked by name. Otherwise empty: the product page opens.
+ */
+export function cartSizes(wanted: string[], cameIn: string[]): string[] {
+  return wanted.length > 0 && cameIn.length === 1 && isWanted(wanted, cameIn[0]) ? cameIn : [];
+}
+
 function availableWanted(wanted: string[], sizes: StoredSize[]): Set<string> {
   return new Set(sizes.filter((s) => isAvailable(s.availability) && isWanted(wanted, s.name)).map((s) => s.name));
 }

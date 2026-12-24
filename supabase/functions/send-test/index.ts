@@ -4,7 +4,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { apnsConfigured } from "../_shared/apns.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { notifyUser } from "../_shared/notify.ts";
-import { colorUrl } from "../_shared/stock.ts";
+import { cartSizes, colorUrl } from "../_shared/stock.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -58,7 +58,9 @@ Deno.serve(async (req) => {
       (r.wanted_sizes.length === 0 || r.wanted_sizes.includes(z.name))
     ).map((z) => z.name);
   const rows = (items ?? []) as Row[];
-  const item = rows.find((r) => inStock(r).length) ?? rows[0];
+  // A picked size first: that is the one a tap adds to the cart.
+  const item = rows.find((r) => r.wanted_sizes.length && inStock(r).length) ??
+    rows.find((r) => inStock(r).length) ?? rows[0];
   const sizes = item ? inStock(item).slice(0, 1) : [];
   const price = item?.price == null ? "" : new Intl.NumberFormat("tr-TR", {
     style: "currency",
@@ -79,7 +81,7 @@ Deno.serve(async (req) => {
         priority: 5,
         threadId: item.id,
         itemId: item.id,
-        sizes,
+        sizes: cartSizes(item.wanted_sizes, sizes),
         test: true,
       }
       : {

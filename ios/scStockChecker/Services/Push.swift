@@ -90,12 +90,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
         CartLog.add("tapped: \(response.actionIdentifier) sizes=\(info["sizes"] ?? "none") url=\(info["url"] ?? "none")")
         guard let link = info["url"] as? String, let url = URL(string: link) else { return }
-        // One size came in at Zara: put it in the cart, then the Zara app opens on the cart.
+        // Only the picked size came in at Zara (the server decides): put it in the cart, then the Zara app opens on the cart.
         if let sizes = info["sizes"] as? [String], sizes.count == 1, CartRequest.supports(url) {
             await MainActor.run { Push.shared.cartRequest = CartRequest(url: url, sizes: sizes) }
             return
         }
-        // Everything else (several sizes too: the user picks) goes to the store (its app if installed); the app view is only the fallback.
+        // Everything else (several or unpicked sizes: the user picks) goes to the store (its app if installed); the app view is only the fallback.
         let opened = await UIApplication.shared.open(url)
         if !opened { await MainActor.run { Push.shared.pendingURL = url } }
     }

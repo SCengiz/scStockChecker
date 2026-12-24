@@ -17,6 +17,7 @@ import {
   colorUrl,
   diffSizes,
   hotReason,
+  cartSizes,
   inQuietHours,
   istanbulHour,
   type ItemRow,
@@ -687,7 +688,9 @@ async function applyResult(
         priority: ev.note.priority,
         threadId: item.id,
         itemId: item.id,
-        sizes: ev.kind === "in_stock" ? ev.sizes : undefined,
+        sizes: ev.kind === "in_stock"
+          ? cartSizes(item.wanted_sizes, [...ev.sizes, ...otherIn])
+          : undefined,
       })
       : false;
     await db.from("stock_events").insert(ev.sizes.map((size) => ({

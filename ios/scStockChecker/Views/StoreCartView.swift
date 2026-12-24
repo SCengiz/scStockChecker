@@ -408,7 +408,7 @@ struct StoreCartView: View {
         VStack(spacing: 14) {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Palette.inStock)
             Text("Giriş yapıldı").font(.title2.bold())
-            Text("Zara hesabın bağlı. Tek beden gelince doğrudan sepetine eklenecek.")
+            Text("Zara hesabın bağlı. Seçtiğin beden gelince doğrudan sepetine eklenecek.")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .padding(28)

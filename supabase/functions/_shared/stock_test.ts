@@ -1,10 +1,19 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { colorUrl, diffSizes, hotReason, inQuietHours, istanbulHour, isWanted, matchMySizes, quietEnd } from "./stock.ts";
+import { cartSizes, colorUrl, diffSizes, hotReason, inQuietHours, istanbulHour, isWanted, matchMySizes, quietEnd } from "./stock.ts";
 
 Deno.test("empty wanted list means any size", () => {
   assertEquals(isWanted([], "M"), true);
   assertEquals(isWanted(["m"], "M"), true);
   assertEquals(isWanted(["L"], "M"), false);
+});
+
+Deno.test("only a single, picked size goes to the cart", () => {
+  assertEquals(cartSizes(["M"], ["M (US M)"]), ["M (US M)"]);
+  assertEquals(cartSizes([], ["M"]), []); // no size picked
+  assertEquals(cartSizes(["M"], ["L"]), []);
+  assertEquals(cartSizes(["M", "L"], ["M", "L"]), []);
+  assertEquals(cartSizes(["M"], ["M", "L"]), []); // another size came in too
+  assertEquals(cartSizes(["M"], []), []);
 });
 
 Deno.test("short size matches Zara's long label", () => {
