@@ -144,6 +144,28 @@ final class Store {
         try await supabase.auth.signIn(email: email, password: wrapped)
     }
 
+    /// Changes the signed-in user's password after checking the current one.
+    /// Other devices signed in to the account are signed out.
+    func changePassword(from current: String, to new: String) async throws {
+        func failure(_ message: String) -> Error {
+            NSError(domain: "changePassword", code: 0, userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        guard let email = supabase.auth.currentUser?.email else { throw failure("Önce giriş yapmalısın.") }
+        do {
+            try await supabase.auth.signIn(email: email, password: Self.credentials(email, current).password)
+        } catch let error as AuthError where error.errorCode == .invalidCredentials {
+            throw failure("Şu anki şifre yanlış.")
+        } catch {
+            throw failure("Şifre kontrol edilemedi, bağlantını kontrol edip tekrar dene.")
+        }
+        do {
+            try await supabase.auth.update(user: UserAttributes(password: Self.credentials(email, new).password))
+        } catch {
+            throw failure("Değişiklik onaylanmadı. Biraz sonra tekrar dene; olmazsa yeni şifren geçmiş olabilir.")
+        }
+        try? await supabase.auth.signOut(scope: .others)
+    }
+
     func signOut() async {
         // This iPhone should stop getting the signed-out user's notifications.
         if let token = Self.deviceToken {

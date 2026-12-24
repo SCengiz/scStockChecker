@@ -38,6 +38,9 @@ struct ProfileView: View {
                 Section(header: FormHeader("Hesap")) {
                     LabeledContent("Kullanıcı adı", value: name)
                     LabeledContent("Stok geçmişi kaydı", value: "\(store.events.count)")
+                    NavigationLink { ChangePasswordView() } label: {
+                        Label("Şifre değiştir", systemImage: "key")
+                    }
                 }
 
                 Section(header: FormHeader("Yardım")) {
