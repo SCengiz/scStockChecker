@@ -17,7 +17,12 @@ Deno.serve(async (req) => {
     },
     auth: { persistSession: false },
   });
-  const { data: { user } } = await asUser.auth.getUser();
+  // The server itself (with the cron secret) may send one to a given user.
+  const secret = Deno.env.get("CRON_SECRET");
+  const fromServer = !!secret && req.headers.get("x-cron-secret") === secret;
+  const user: { id: string } | null = fromServer
+    ? { id: String((await req.json()).user_id) }
+    : (await asUser.auth.getUser()).data.user;
   if (!user) return json({ error: "unauthorized" }, 401);
 
   const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
