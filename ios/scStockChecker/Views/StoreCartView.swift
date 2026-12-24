@@ -31,7 +31,7 @@ enum CartLog {
 @MainActor
 @Observable
 final class CartModel {
-    enum Status: Equatable { case browsing, adding(String), added(String), guest(String) }
+    enum Status: Equatable { case browsing, signingIn, signInNeeded, signedIn, adding(String), added(String), guest(String) }
 
     let request: CartRequest
     var status: Status = .browsing
@@ -39,8 +39,10 @@ final class CartModel {
     /// The Zara app took over; the page can close.
     var isDone = false
     @ObservationIgnored weak var webView: WKWebView?
-    /// The size is added at most once per notification, never again on a reload.
-    @ObservationIgnored private var started = false
+    /// What the next shop page is for. The size is added at most once per notification.
+    private enum Step { case start, signIn, add, guestSignIn, idle }
+    @ObservationIgnored private var step = Step.start
+    @ObservationIgnored private var isAutoSigningIn = false
 
     init(_ request: CartRequest) { self.request = request }
 
@@ -56,15 +58,57 @@ final class CartModel {
         webView?.load(URLRequest(url: cartURL))
     }
 
+    private var size: String? { request.sizes.count == 1 ? request.sizes[0] : nil }
+
     func pageLoaded() {
-        CartLog.add("page: \(webView?.title ?? "nil") | \(webView?.url?.path ?? "")")
+        let url = webView?.url
+        CartLog.add("page: \(webView?.title ?? "nil") | \(url?.host() ?? "")\(url?.path ?? "")")
+        if isSignInPage {
+            isLoading = false
+            if step == .start { step = .signIn }
+            Task { await autoSignIn() }
+            return
+        }
         // Zara first serves a short untitled page that moves on to the product by itself.
         guard webView?.title?.isEmpty == false else { return }
         isLoading = false
-        if case .guest(let size) = status { Task { await finishIfSignedIn(size) } }
-        guard !started else { return }
-        started = true
-        if request.sizes.count == 1 { Task { await add(request.sizes[0]) } }
+        Task { await shopPageLoaded() }
+    }
+
+    private func shopPageLoaded() async {
+        switch step {
+        case .start:
+            step = .idle
+            guard let size else { return }
+            // Signed out with a saved account: sign in first, so the size goes to its cart.
+            if ZaraAccount.canSignIn, await signInState() == "guest" {
+                step = .signIn
+                status = .signingIn
+                signIn()
+            } else {
+                await add(size)
+            }
+        case .signIn:
+            guard await signInState() == "signed-in", step == .signIn else { return }
+            if size == nil {
+                step = .idle
+                status = .signedIn
+            } else {
+                step = .add
+                webView?.load(URLRequest(url: request.url))
+            }
+        case .add:
+            step = .idle
+            if let size { await add(size) }
+        case .guestSignIn:
+            // After the user signs in here, the cart is the account's own: hand over to the app.
+            guard case .guest(let size) = status, await signInState() == "signed-in", step == .guestSignIn else { return }
+            step = .idle
+            status = .added(size)
+            await openCartInZaraApp()
+        case .idle:
+            break
+        }
     }
 
     func signIn() {
@@ -72,17 +116,82 @@ final class CartModel {
         webView?.load(URLRequest(url: logon))
     }
 
-    /// After the user signs in here, the cart is the account's own: hand over to the app.
-    private func finishIfSignedIn(_ size: String) async {
-        let state = try? await webView?.evaluateJavaScript("""
-        /logon|signup|identity|oauth/.test(location.pathname) || !document.querySelector('a[href*="/shop/cart"]') ? 'signing-in'
-          : document.querySelector('a[href$="/logon"]') ? 'guest' : 'signed-in'
-        """) as? String
+    private func signInState() async -> String {
+        let state = try? await webView?.callAsyncJavaScript("""
+        for (let i = 0; i < 25 && !document.querySelector('a[href*="/shop/cart"]'); i++) await new Promise(r => setTimeout(r, 200));
+        return /logon|signup/.test(location.pathname) || !document.querySelector('a[href*="/shop/cart"]') ? 'unknown'
+          : document.querySelector('a[href$="/logon"]') ? 'guest' : 'signed-in';
+        """, arguments: [:], in: nil, contentWorld: .defaultClient) as? String
         CartLog.add("sign-in: \(state ?? "nil") | \(webView?.url?.path ?? "")")
-        guard state == "signed-in", case .guest = status else { return }
-        status = .added(size)
-        await openCartInZaraApp()
+        if state == "signed-in" { ZaraAccount.isBlocked = false }
+        return state ?? "unknown"
     }
+
+    /// The password is typed here and nowhere else.
+    private var isSignInPage: Bool {
+        webView?.url?.scheme == "https" && webView?.url?.host() == "account.zara.com"
+    }
+
+    /// Fills Zara's two-step form (address, then password), each at most once. A code or a
+    /// robot check is left to the user, and a refused password is not tried again.
+    private func autoSignIn() async {
+        guard !isAutoSigningIn, ZaraAccount.canSignIn, let account = ZaraAccount.load() else {
+            if !isAutoSigningIn, step == .signIn { status = .signInNeeded }
+            return
+        }
+        isAutoSigningIn = true
+        defer { isAutoSigningIn = false }
+        if step == .signIn { status = .signingIn }
+        var sent: Set<String> = []
+        for _ in 0..<40 {
+            guard isSignInPage, let webView else { return }
+            let field = await fill(webView, "", nil)
+            if let field, !sent.contains(field) {
+                sent.insert(field)
+                if field == "password" { ZaraAccount.isBlocked = true }
+                let done = await fill(webView, field, account)
+                CartLog.add("auto sign-in: \(field) \(done == nil ? "page changed" : "sent")")
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard isSignInPage else { return }
+        CartLog.add("auto sign-in: stopped, steps sent: \(sent.sorted())")
+        if step == .signIn { status = .signInNeeded }
+    }
+
+    /// With no account: which field the form asks for now. With one: types it and submits.
+    private func fill(_ webView: WKWebView, _ field: String, _ account: ZaraAccount.Credentials?) async -> String? {
+        (try? await webView.callAsyncJavaScript(Self.signInScript, arguments: [
+            "field": field, "email": account?.email ?? "",
+            "password": field == "password" ? account?.password ?? "" : "",
+        ], in: nil, contentWorld: .defaultClient)) as? String
+    }
+
+    private static let signInScript = """
+    if (location.origin !== 'https://account.zara.com') return null;
+    const shown = q => [...document.querySelectorAll(q)].filter(e => e.getClientRects().length && !e.disabled);
+    const passwords = shown('input[type="password"]');
+    const emails = shown('input[type="email"], input[name="identity"]').filter(e => !e.readOnly);
+    const others = shown('input[type="text"], input[type="tel"], input:not([type])').filter(e => !emails.includes(e));
+    // Any other field means a sign-up form or a code: the user's to fill.
+    if (others.length || passwords.length > 1 || passwords[0]?.autocomplete === 'new-password') return null;
+    const now = passwords.length ? 'password' : emails.length === 1 ? 'email' : null;
+    if (!field || now !== field) return now;
+    const button = (field === 'password' ? passwords[0] : emails[0]).form?.querySelector('button[type="submit"]');
+    if (!button) return null;
+    const type = (input, value) => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    // Some layouts ask for both on one page.
+    if (emails.length === 1) type(emails[0], email);
+    if (field === 'password') type(passwords[0], password);
+    await new Promise(r => setTimeout(r, 400));
+    button.click();
+    return field;
+    """
 
     /// Zara's app takes /shop/cart links; without the app the cart stays in this page.
     func openCartInZaraApp() async {
@@ -113,6 +222,7 @@ final class CartModel {
             // A signed-out cart exists only in this page; the Zara app would show an empty one.
             // Signing in moves it to the account's cart.
             status = .guest(size)
+            step = .guestSignIn
             signIn()
         default:
             // Never retried: the product opens in the Zara app and the user picks the size.
@@ -196,6 +306,9 @@ struct StoreCartView: View {
     @ViewBuilder private var banner: some View {
         switch model.status {
         case .browsing: EmptyView()
+        case .signingIn: note("Zara hesabına giriş yapılıyor…", "hourglass", .secondary)
+        case .signInNeeded: note("Zara hesabına giriş yap; gerisi kendiliğinden devam eder.", "person.crop.circle.badge.exclamationmark", Palette.warning)
+        case .signedIn: note("Zara hesabına giriş yapıldı", "checkmark.circle.fill", Palette.inStock)
         case .adding(let size): note("\(size) beden sepete ekleniyor…", "hourglass", .secondary)
         case .added(let size): note("\(size) beden sepete eklendi", "checkmark.circle.fill", Palette.inStock)
         case .guest(let size):

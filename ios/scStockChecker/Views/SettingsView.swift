@@ -142,6 +142,9 @@ struct SettingsView: View {
                 Button { Push.shared.cartRequest = CartRequest(url: logon) } label: {
                     Label("Zara hesabına giriş yap", systemImage: "bag")
                 }
+                NavigationLink { ZaraAccountView() } label: {
+                    Label("Otomatik Zara girişi", systemImage: "key")
+                }
             }
             Button {
                 Task { await sendTest() }
