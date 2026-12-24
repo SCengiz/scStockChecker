@@ -31,7 +31,7 @@ enum CartLog {
 @MainActor
 @Observable
 final class CartModel {
-    enum Status: Equatable { case browsing, signingIn, signInNeeded, signedIn, adding(String), added(String), guest(String) }
+    enum Status: Equatable { case browsing, preparing, signingIn, signInNeeded, signedIn, adding(String), added(String), guest(String) }
 
     let request: CartRequest
     var status: Status = .browsing
@@ -45,7 +45,20 @@ final class CartModel {
     @ObservationIgnored private var isAutoSigningIn = false
     @ObservationIgnored private var hasRetried = false
 
-    init(_ request: CartRequest) { self.request = request }
+    init(_ request: CartRequest) {
+        self.request = request
+        status = request.sizes.count == 1 ? .preparing : ZaraAccount.canSignIn ? .signingIn : .browsing
+    }
+
+    /// Zara's pages stay behind the progress screen until the user is needed.
+    var isCovered: Bool {
+        switch status {
+        case .preparing, .signingIn, .adding, .added, .signedIn: true
+        case .browsing, .signInNeeded, .guest: false
+        }
+    }
+
+    func showPage() { if isCovered, status != .signedIn { status = .browsing } }
 
     var cartURL: URL? {
         // https://www.zara.com/tr/tr/... -> https://www.zara.com/tr/tr/shop/cart
@@ -82,7 +95,7 @@ final class CartModel {
             step = .idle
             guard let size else {
                 // Opened from Settings while still signed in: Zara goes straight to the account.
-                if await signInState() == "signed-in" { status = .signedIn }
+                status = await signInState() == "signed-in" ? .signedIn : .browsing
                 return
             }
             // Signed out with a saved account: sign in first, so the size goes to its cart.
@@ -94,12 +107,17 @@ final class CartModel {
                 await add(size)
             }
         case .signIn:
-            guard await signInState() == "signed-in", step == .signIn else { return }
+            guard await signInState() == "signed-in" else {
+                if step == .signIn { status = .signInNeeded }
+                return
+            }
+            guard step == .signIn else { return }
             if size == nil {
                 step = .idle
                 status = .signedIn
             } else {
                 step = .add
+                status = .preparing
                 webView?.load(URLRequest(url: request.url))
             }
         case .add:
@@ -137,7 +155,7 @@ final class CartModel {
         webView?.url?.scheme == "https" && webView?.url?.host() == "account.zara.com"
     }
 
-    /// Fills Zara's two-step form (address, then password), each at most once. A code or a
+    /// Fills Zara's form (address, "Şifre ile giriş yapın" instead of a code, password), each at most once. A code or a
     /// robot check is left to the user, and a refused password is not tried again.
     private func autoSignIn() async {
         guard !isAutoSigningIn, ZaraAccount.canSignIn, let account = ZaraAccount.load() else {
@@ -148,7 +166,7 @@ final class CartModel {
         defer { isAutoSigningIn = false }
         if step == .signIn { status = .signingIn }
         var sent: Set<String> = []
-        for _ in 0..<40 {
+        for _ in 0..<50 {
             guard isSignInPage, let webView else { return }
             let field = await fill(webView, "", nil)
             if let field, !sent.contains(field) {
@@ -160,7 +178,14 @@ final class CartModel {
             try? await Task.sleep(for: .milliseconds(500))
         }
         guard isSignInPage else { return }
-        CartLog.add("auto sign-in: stopped, steps sent: \(sent.sorted())")
+        // Field kinds only, never what is in them.
+        let seen = try? await webView?.callAsyncJavaScript("""
+        return location.pathname + ' ' + [...document.querySelectorAll('input')].filter(e => e.getClientRects().length)
+          .map(e => `${e.type}/${e.name}/${e.autocomplete}`).join(', ')
+          + ' | ' + [...document.querySelectorAll('button, a, [role="link"]')].filter(e => e.getClientRects().length)
+          .map(e => e.innerText.trim().slice(0, 40)).filter(t => t && !t.includes('@')).slice(0, 12).join(' ; ');
+        """, arguments: [:], in: nil, contentWorld: .defaultClient) as? String
+        CartLog.add("auto sign-in: stopped, steps sent: \(sent.sorted()) | \(seen ?? "")")
         if step == .signIn { status = .signInNeeded }
     }
 
@@ -176,6 +201,15 @@ final class CartModel {
     if (location.origin !== 'https://account.zara.com') return null;
     const shown = q => [...document.querySelectorAll(q)].filter(e => e.getClientRects().length && !e.disabled);
     const passwords = shown('input[type="password"]');
+    // Zara asks for an emailed code first; the page itself offers the password instead.
+    const method = passwords.length || /register/.test(location.pathname) ? null
+      : shown('a, button, [role="link"], [role="button"]').find(e => e.getAttribute('aria-label') === 'Parola ile giriş yap'
+        || /^(şifre|parola)(yle|n[iı]z)? ?(ile)? giriş/i.test(e.textContent.trim().toLocaleLowerCase('tr'))
+        || /^(log|sign) ?in with (a |your )?password/i.test(e.textContent.trim()));
+    if (method) {
+      if (field === 'method') method.click();
+      return 'method';
+    }
     const emails = shown('input[type="email"], input[name="identity"]').filter(e => !e.readOnly);
     const others = shown('input[type="text"], input[type="tel"], input:not([type])').filter(e => !emails.includes(e));
     // Any other field means a sign-up form or a code: the user's to fill.
@@ -300,7 +334,9 @@ struct StoreCartView: View {
             StoreWebView(model: model)
                 .ignoresSafeArea(edges: .bottom)
                 .safeAreaInset(edge: .top, spacing: 0) { banner }
-                .overlay { if model.isLoading { ProgressView().controlSize(.large) } }
+                .overlay { if model.isLoading, !model.isCovered { ProgressView().controlSize(.large) } }
+                .overlay { if model.isCovered { cover } }
+                .animation(.default, value: model.isCovered)
                 .overlay { if model.status == .signedIn { signedIn } }
                 .sensoryFeedback(.success, trigger: model.status) { _, new in new == .signedIn }
                 .onChange(of: model.isDone) { _, done in if done { dismiss() } }
@@ -313,6 +349,37 @@ struct StoreCartView: View {
                         Button("Sepet", systemImage: "bag") { model.openCart() }
                     }
                 }
+        }
+    }
+
+    private var cover: some View {
+        VStack(spacing: 18) {
+            if case .added(let size) = model.status {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Palette.inStock)
+                Text("\(size) beden sepete eklendi").font(.title3.bold())
+                Text("Zara uygulaması açılıyor…").font(.subheadline).foregroundStyle(.secondary)
+            } else if model.status != .signedIn {
+                ProgressView().controlSize(.large)
+                Text(coverTitle).font(.title3.bold()).multilineTextAlignment(.center)
+                Button("Zara sayfasını göster") { model.showPage() }
+                    .font(.footnote).padding(.top, 12)
+            }
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemBackground))
+        .task {
+            // Never leave the user behind a spinner.
+            try? await Task.sleep(for: .seconds(75))
+            if !Task.isCancelled { model.showPage() }
+        }
+    }
+
+    private var coverTitle: String {
+        switch model.status {
+        case .signingIn: "Zara hesabına giriş yapılıyor…"
+        case .adding(let size): "\(size) beden sepete ekleniyor…"
+        default: "Zara açılıyor…"
         }
     }
 
@@ -335,12 +402,7 @@ struct StoreCartView: View {
 
     @ViewBuilder private var banner: some View {
         switch model.status {
-        case .browsing: EmptyView()
-        case .signingIn: note("Zara hesabına giriş yapılıyor…", "hourglass", .secondary)
-        case .signInNeeded: note("Zara hesabına giriş yap; gerisi kendiliğinden devam eder.", "person.crop.circle.badge.exclamationmark", Palette.warning)
-        case .signedIn: note("Zara hesabına giriş yapıldı", "checkmark.circle.fill", Palette.inStock)
-        case .adding(let size): note("\(size) beden sepete ekleniyor…", "hourglass", .secondary)
-        case .added(let size): note("\(size) beden sepete eklendi", "checkmark.circle.fill", Palette.inStock)
+        case .signInNeeded: note("Otomatik giriş tamamlanamadı. Buradan giriş yap; gerisi kendiliğinden devam eder.", "person.crop.circle.badge.exclamationmark", Palette.warning)
         case .guest(let size):
             VStack(spacing: 0) {
                 note("\(size) beden eklendi. Zara uygulamasındaki sepetine geçmesi için aynı hesapla burada bir kez giriş yap.", "person.crop.circle.badge.exclamationmark", Palette.warning)
@@ -351,6 +413,7 @@ struct StoreCartView: View {
                 .controlSize(.small)
                 .frame(maxWidth: .infinity).padding(.bottom, 10).background(.bar)
             }
+        default: EmptyView()
         }
     }
 
@@ -386,9 +449,16 @@ private struct StoreWebView: UIViewRepresentable {
         init(_ model: CartModel) { self.model = model }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { model.pageLoaded() }
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { model.isLoading = false }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            failed(error)
+        }
+
+        private func failed(_ error: Error) {
+            // One page giving way to the next is not a failure.
+            guard (error as NSError).code != NSURLErrorCancelled, (error as NSError).code != 102 else { return }
             model.isLoading = false
+            model.showPage()
         }
 
         /// Links meant for a new tab open in the same page.
