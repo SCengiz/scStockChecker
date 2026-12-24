@@ -156,7 +156,7 @@ struct SettingsView: View {
         } header: {
             FormHeader("Bildirimler")
         } footer: {
-            Text("Bedenin stoğa girince iPhone'una bildirim gelir. Stok bildirimleri \"zamana duyarlı\" gönderilir, Odak modundayken de gelir. Zara'da tek beden geldiyse bildirime basınca o beden sepete eklenir; test bildirimi de gerçek bir ürünü sepete ekler.")
+            Text("Bedenin stoğa girince iPhone'una bildirim gelir. Stok bildirimleri \"zamana duyarlı\" gönderilir, Odak modundayken de gelir. Zara'da tek beden geldiyse bildirime basınca o beden sepete eklenir ve Zara uygulaması açılır (önce Zara hesabına giriş yap); test bildirimi de gerçek bir ürünü sepete ekler.")
         }
         .task { await push.refreshStatus() }
     }
