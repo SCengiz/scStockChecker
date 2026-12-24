@@ -81,12 +81,14 @@ final class CartModel {
         CartLog.add("page: \(webView?.title ?? "nil") | \(url?.host() ?? "")\(url?.path ?? "")")
         if isSignInPage {
             isLoading = false
-            if step == .start { step = .signIn }
+            if step == .start || (step == .idle && size == nil) { step = .signIn }
             if !request.isManual { Task { await autoSignIn() } }
             return
         }
-        // Zara first serves a short untitled page that moves on to the product by itself.
-        guard webView?.title?.isEmpty == false else { return }
+        // Zara first serves a short page with a blank title that moves on by itself, and
+        // /logon only leads to the sign-in page.
+        guard webView?.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,
+              url?.lastPathComponent != "logon" else { return }
         isLoading = false
         Task { await shopPageLoaded() }
     }
@@ -97,7 +99,11 @@ final class CartModel {
             step = .idle
             guard let size else {
                 // Opened from Settings while still signed in: Zara goes straight to the account.
-                status = await signInState() == "signed-in" ? .signedIn : .browsing
+                switch await signInState() {
+                case "signed-in": status = .signedIn
+                case "guest": status = .browsing
+                default: step = .start // Still on the way; the next page decides.
+                }
                 return
             }
             // Signed out with a saved account: sign in first, so the size goes to its cart.
@@ -109,8 +115,9 @@ final class CartModel {
                 await add(size)
             }
         case .signIn:
-            guard await signInState() == "signed-in" else {
-                if step == .signIn { status = .signInNeeded }
+            let state = await signInState()
+            guard state == "signed-in" else {
+                if state == "guest", step == .signIn { status = .signInNeeded }
                 return
             }
             guard step == .signIn else { return }
