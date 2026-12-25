@@ -49,6 +49,8 @@ final class CartModel {
     @ObservationIgnored private var step = Step.start
     @ObservationIgnored private var isAutoSigningIn = false
     @ObservationIgnored private var hasRetried = false
+    @ObservationIgnored private var hasRestartedSignIn = false
+    @ObservationIgnored private var hasPreparedCard = false
 
     init(_ request: CartRequest) {
         self.request = request
@@ -84,6 +86,16 @@ final class CartModel {
         isPaymentPage = url?.host() == "payments.zara.com"
         // The payment page's address belongs to one order; it is not written down.
         CartLog.add("page: \(webView?.title ?? "nil") | \(url?.host() ?? "")\(isPaymentPage ? "" : url?.path ?? "")")
+        if isPaymentPage, status == .paying {
+            isLoading = false
+            Task { await prepareCard() }
+            return
+        }
+        // A signed-in time that ran out: Zara stops on this empty page instead of asking again.
+        if url?.path.hasSuffix("/error/invalid-session") == true {
+            Task { await restartSignIn() }
+            return
+        }
         if isSignInPage {
             isLoading = false
             if step == .start || (step == .idle && size == nil) { step = .signIn }
@@ -151,6 +163,28 @@ final class CartModel {
     func signIn() {
         guard let logon = cartURL?.deletingLastPathComponent().deletingLastPathComponent().appending(path: "logon") else { return }
         webView?.load(URLRequest(url: logon))
+        // Stopped on the way to the sign-in page, whatever the reason: start over once.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard let self, status == .signingIn, step == .signIn, !isSignInPage, webView?.url?.host() == "www.zara.com" else { return }
+            await restartSignIn()
+        }
+    }
+
+    /// Forgets Zara's old session (the saved account stays) and signs in afresh, once.
+    private func restartSignIn() async {
+        // Already added: signing in again would add it twice.
+        guard step != .idle || size == nil else { return }
+        guard !hasRestartedSignIn else {
+            status = .signInNeeded
+            return
+        }
+        hasRestartedSignIn = true
+        CartLog.add("sign-in: old session cleared, starting over")
+        step = .signIn
+        status = .signingIn
+        await ZaraAccount.signOut()
+        signIn()
     }
 
     private func signInState() async -> String {
@@ -304,6 +338,19 @@ final class CartModel {
         }
     }
 
+    /// The payment page came up: the saved card is written after Face ID; without one the
+    /// empty card form is opened. Once per order, the button is there for another try.
+    private func prepareCard() async {
+        guard !hasPreparedCard else { return }
+        hasPreparedCard = true
+        if UserDefaults.standard.bool(forKey: CardVault.savedKey) {
+            await fillCard()
+        } else if isOnPaymentPage {
+            _ = try? await webView?.callAsyncJavaScript(Self.cardScript, arguments: ["number": "", "expiry": "", "holder": ""],
+                                                        in: nil, contentWorld: .defaultClient)
+        }
+    }
+
     /// Writes the saved card into Zara's payment page after Face ID. The security code and
     /// "Ödemeyi onayla" are left to the user. Nothing is written on any other address.
     func fillCard() async {
@@ -330,11 +377,14 @@ final class CartModel {
     if (location.origin !== 'https://payments.zara.com' || window.top !== window) return 'wrong-page';
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const field = n => [...document.querySelectorAll(`input[name="${n}"]`)].find(e => e.getClientRects().length && !e.disabled);
+    const option = () => document.querySelector('[data-qa-id="payment-method-item__option__credit_cards"], [data-qa-action="payment-method-item__option__credit_cards"]');
+    for (let i = 0; i < 40 && !field('CARD_PAN') && !option(); i++) await wait(200);
     if (!field('CARD_PAN')) {
-      document.querySelector('[data-qa-id="payment-method-item__option__credit_cards"], [data-qa-action="payment-method-item__option__credit_cards"]')?.click();
+      option()?.click();
       for (let i = 0; i < 20 && !field('CARD_PAN'); i++) await wait(200);
       await wait(300);
     }
+    if (!number) return 'form';
     const values = { CARD_PAN: number, CARD_MONTH: expiry, CARD_HOLDER: holder };
     if (Object.keys(values).some(n => !field(n))) return 'no-form';
     for (const [name, value] of Object.entries(values)) {
@@ -618,7 +668,7 @@ struct StoreCartView: View {
                 if model.isPaymentPage {
                     HStack {
                         if hasCard {
-                            Button("Kartımı doldur", systemImage: "faceid") { Task { await model.fillCard() } }
+                            Button(model.cardNote == nil ? "Kartımı doldur" : "Tekrar doldur", systemImage: "faceid") { Task { await model.fillCard() } }
                                 .buttonStyle(.borderedProminent)
                         }
                         Button("Safari'de aç", systemImage: "safari") {

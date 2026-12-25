@@ -19,7 +19,7 @@ struct CardView: View {
                     }
                     .padding(.vertical, 6)
                 } footer: {
-                    Text("Zara'nın ödeme sayfasında \"Kartımı doldur\"a basınca yazılır. CVV'yi her seferinde sen girersin.")
+                    Text("Zara'nın ödeme sayfası açılınca Face ID ile yazılır. CVV'yi her seferinde sen girersin.")
                 }
                 Section {
                     Button("Kartı değiştir") { isEditing = true }
