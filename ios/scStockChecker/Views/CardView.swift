@@ -1,23 +1,42 @@
 import SwiftUI
 
-/// "Kartım": saves the card on this iPhone. What was typed is never shown again.
+/// "Kartım": saves the card on this iPhone. Only the last digits, date and name are shown again.
 struct CardView: View {
     @AppStorage(CardVault.savedKey) private var isSaved = false
     @State private var isEditing = false
     @State private var confirmsRemoval = false
+    @State private var summary: Summary?
+
+    /// All that is shown of the saved card; the full number and the CVV stay in the Keychain.
+    private struct Summary { let lastDigits: String; let holder: String; let expiry: String; let hasCVV: Bool }
 
     var body: some View {
         Form {
             if isSaved {
                 Section {
-                    HStack(spacing: 14) {
-                        Image(systemName: "checkmark.shield.fill").font(.system(size: 34)).foregroundStyle(Palette.inStock)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Kartın kayıtlı").font(.headline)
-                            Text("Sadece bu iPhone'da duruyor").font(.subheadline).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack {
+                            Label("Kartın kayıtlı", systemImage: "checkmark.shield.fill").font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Image(systemName: "creditcard.fill").font(.title2)
+                        }
+                        Text("••••  ••••  ••••  \(summary?.lastDigits ?? "••••")")
+                            .font(.title3.monospacedDigit().weight(.semibold))
+                            .accessibilityLabel("Son dört hane \(summary?.lastDigits ?? "okunamadı")")
+                        HStack(alignment: .bottom) {
+                            detail("Kart sahibi", summary?.holder ?? "–")
+                            Spacer()
+                            detail("Son kullanma", summary?.expiry ?? "–")
+                            Spacer()
+                            detail("CVV", summary.map { $0.hasCVV ? "Kayıtlı" : "Yok" } ?? "–")
                         }
                     }
-                    .padding(.vertical, 6)
+                    .foregroundStyle(.white)
+                    .padding(18)
+                    .background(LinearGradient(colors: [Color(red: 0.42, green: 0.25, blue: 0.75), Color(red: 0.20, green: 0.13, blue: 0.42)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 16))
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 } footer: {
                     Text("Zara'nın ödeme sayfası açılınca kendiliğinden yazılır. CVV'yi kaydetmediysen onu sen girersin. \"Ödemeyi onayla\"ya her zaman sen basarsın.")
                 }
@@ -40,10 +59,25 @@ struct CardView: View {
         }
         .navigationTitle("Kartım")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $isEditing) { CardForm(isChange: isSaved) }
+        .sheet(isPresented: $isEditing, onDismiss: { Task { await load() } }) { CardForm(isChange: isSaved) }
+        .task { await load() }
         .confirmationDialog("Kart silinsin mi?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
-            Button("Kartı sil", role: .destructive) { CardVault.delete() }
+            Button("Kartı sil", role: .destructive) { CardVault.delete(); summary = nil }
         }
+    }
+
+    private func detail(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption2).opacity(0.75)
+            Text(value).font(.footnote.weight(.semibold)).lineLimit(1)
+        }
+    }
+
+    private func load() async {
+        guard isSaved, let card = try? await CardVault.open() else { summary = nil; return }
+        let date = card.expiry.split(separator: "/")
+        summary = Summary(lastDigits: String(card.number.suffix(4)), holder: card.holder,
+                          expiry: date.count == 2 ? "\(date[0])/20\(date[1])" : card.expiry, hasCVV: card.cvv != nil)
     }
 }
 
