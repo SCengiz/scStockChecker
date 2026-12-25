@@ -31,7 +31,7 @@ struct AddressView: View {
                         .accessibilityAddTraits(address.id == chosenId ? .isSelected : [])
                     }
                 } footer: {
-                    Text("Adresler Zara hesabından okunur. Yeni adres eklemek ya da düzeltmek için Zara'yı kullan, sonra bu sayfayı yeniden aç.")
+                    Text("Ödemeye ilerlerken bu adres kullanılır. Seçmezsen Zara'nın önerdiği adres geçerli olur. Adresler Zara hesabından okunur. Yeni adres eklemek ya da düzeltmek için Zara'yı kullan, sonra bu sayfayı yeniden aç.")
                 }
             } else if addresses != nil {
                 ContentUnavailableView("Kayıtlı adres yok", systemImage: "house", description: Text("Önce Zara hesabına bir adres ekle."))

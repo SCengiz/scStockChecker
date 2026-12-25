@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(ZaraAccount.signedInKey) private var isSignedIn = false
     @AppStorage(ZaraAccount.checkoutKey) private var goesToCheckout = false
     @AppStorage(CardVault.savedKey) private var hasCard = false
+    @AppStorage(ZaraAccount.addressLabelKey) private var address = ""
 
     private var pushOn: Bool { Push.shared.isOn }
 
@@ -70,6 +71,10 @@ struct SettingsView: View {
                     }
                     NavigationLink { CheckoutSettingsView() } label: {
                         SettingsLabel("Stok gelince", icon: "bag.fill", color: .pink, value: goesToCheckout ? "Ödemeye ilerle" : "Sepete ekle")
+                    }
+                    NavigationLink { AddressView() } label: {
+                        SettingsLabel("Teslimat adresi", icon: "house.fill", color: .brown, value: address.isEmpty ? "Seçilmedi" : address,
+                                      needsAttention: address.isEmpty && goesToCheckout)
                     }
                     NavigationLink { CardView() } label: {
                         SettingsLabel("Kartım", icon: "creditcard.fill", color: .teal, value: hasCard ? "Kayıtlı" : "Yok")
@@ -282,7 +287,6 @@ struct FrequencySettingsView: View {
 struct CheckoutSettingsView: View {
     @AppStorage(ZaraAccount.checkoutKey) private var goesToCheckout = false
     @AppStorage(ZaraAccount.contractKey) private var acceptsContract = false
-    @AppStorage(ZaraAccount.addressLabelKey) private var address = ""
 
     var body: some View {
         Form {
@@ -296,13 +300,6 @@ struct CheckoutSettingsView: View {
             }
             if goesToCheckout {
                 Section {
-                    NavigationLink { AddressView() } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Teslimat adresi")
-                            Text(address.isEmpty ? "Seçilmedi: Zara'nın seçtiği adres kullanılır" : address)
-                                .font(.footnote).foregroundStyle(address.isEmpty ? Palette.warning : .secondary)
-                        }
-                    }
                     Toggle("Satış sözleşmesini de onayla", isOn: $acceptsContract).tint(Palette.inStock)
                 } footer: {
                     Text(acceptsContract
