@@ -51,7 +51,7 @@ struct ZaraAccountView: View {
                 Text("Seçtiğin beden stoğa girince uygulama onu doğrudan senin sepetine ekler.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Button("Hesabı bağla") { isEditing = true }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .mainButton().controlSize(.large)
                 Button("Zara'nın sayfasında kendim gireyim") { openPage() }.font(.footnote).buttonStyle(.borderless)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 14)

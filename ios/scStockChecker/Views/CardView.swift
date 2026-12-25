@@ -32,7 +32,7 @@ struct CardView: View {
                         Text("Kartını ekle").font(.title3.bold())
                         Text("Zara'da öderken kart numaranı elle yazmazsın. Limiti düşük bir sanal kart kullan.")
                             .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        Button("Kart ekle") { isEditing = true }.buttonStyle(.borderedProminent).controlSize(.large)
+                        Button("Kart ekle") { isEditing = true }.mainButton().controlSize(.large)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 14)
                 }

@@ -41,7 +41,7 @@ struct AddressView: View {
                 } description: {
                     Text("Ayarlar › Zara hesabı'nda oturumun açık olduğundan emin ol.")
                 } actions: {
-                    Button("Tekrar dene") { start() }.buttonStyle(.borderedProminent)
+                    Button("Tekrar dene") { start() }.mainButton()
                 }
             } else {
                 HStack(spacing: 10) { ProgressView(); Text("Zara hesabından adreslerin okunuyor…").foregroundStyle(.secondary) }

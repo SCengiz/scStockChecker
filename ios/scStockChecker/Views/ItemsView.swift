@@ -109,7 +109,7 @@ struct ItemsView: View {
                 Text("Henüz ürün yok").font(.headline)
                 Text("Sağ alttaki pembe + ile bir ürün ya da favori listesi linki ekleyin; Zara ya da Mango'da Paylaş menüsünden de ekleyebilirsiniz.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("Link ekle") { showAdd = true }.buttonStyle(.borderedProminent).padding(.top, 4)
+                Button("Link ekle") { showAdd = true }.mainButton().padding(.top, 4)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)

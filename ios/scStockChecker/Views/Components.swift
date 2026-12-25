@@ -30,6 +30,14 @@ enum Palette {
     }
 }
 
+extension View {
+    /// The main button of a screen. The app's accent is near white in dark mode, where a
+    /// plain prominent button would be white on white.
+    func mainButton() -> some View {
+        buttonStyle(.borderedProminent).tint(Palette.priority).foregroundStyle(.white)
+    }
+}
+
 extension TrackedItem.StockState {
     var color: Color {
         switch self {

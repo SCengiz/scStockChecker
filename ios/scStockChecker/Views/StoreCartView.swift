@@ -719,7 +719,7 @@ struct StoreCartView: View {
             VStack(spacing: 0) {
                 note("\(size) beden eklendi. Zara uygulamasındaki sepetine geçmesi için aynı hesapla burada bir kez giriş yap.", "person.crop.circle.badge.exclamationmark", Palette.warning)
                 HStack {
-                    Button("Giriş yap") { model.signIn() }.buttonStyle(.borderedProminent)
+                    Button("Giriş yap") { model.signIn() }.mainButton()
                     Button("Zara'da sepeti aç") { Task { await model.openCartInZaraApp() } }.buttonStyle(.bordered)
                 }
                 .controlSize(.small)
@@ -734,7 +734,7 @@ struct StoreCartView: View {
                     HStack {
                         if hasCard {
                             Button(model.cardNote == nil ? "Kartımı doldur" : "Tekrar doldur", systemImage: "faceid") { Task { await model.fillCard() } }
-                                .buttonStyle(.borderedProminent)
+                                .mainButton()
                         }
                         Button("Safari'de aç", systemImage: "safari") {
                             if let url = model.webView?.url { openURL(url) }
