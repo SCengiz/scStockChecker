@@ -19,7 +19,7 @@ struct CardView: View {
                     }
                     .padding(.vertical, 6)
                 } footer: {
-                    Text("Zara'nın ödeme sayfası açılınca Face ID ile yazılır. CVV'yi her seferinde sen girersin.")
+                    Text("Zara'nın ödeme sayfası açılınca Face ID ile yazılır. CVV'yi kaydetmediysen onu sen girersin. \"Ödemeyi onayla\"ya her zaman sen basarsın.")
                 }
                 Section {
                     Button("Kartı değiştir") { isEditing = true }
@@ -52,13 +52,19 @@ private struct CardForm: View {
     @Environment(\.dismiss) private var dismiss
     let isChange: Bool
     @State private var number = ""
-    @State private var expiry = ""
+    @State private var month = 0
+    @State private var year = 0
+    @State private var cvv = ""
     @State private var holder = ""
     @State private var error: String?
 
     private var digits: String { number.filter { !$0.isWhitespace } }
+    /// The card's own "MM/YY".
+    private var expiry: String { String(format: "%02d/%02d", month, year % 100) }
+    private var isExpired: Bool { month > 0 && year > 0 && !CardVault.isValid(expiry: expiry) }
+    private static let years = { let now = Calendar(identifier: .gregorian).component(.year, from: .now); return Array(now...(now + 15)) }()
     private var canSave: Bool {
-        CardVault.isValid(number: digits) && CardVault.isValid(expiry: expiry) && !holder.trimmingCharacters(in: .whitespaces).isEmpty
+        CardVault.isValid(number: digits) && month > 0 && year > 0 && !isExpired && (cvv.isEmpty || CardVault.isValid(cvv: cvv)) && !holder.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     var body: some View {
@@ -74,14 +80,23 @@ private struct CardForm: View {
                             .accessibilityLabel(CardVault.isValid(number: digits) ? "Numara doğru" : "Numara eksik ya da yanlış")
                     }
                 }
-                TextField("Son kullanma (AA/YY)", text: $expiry).keyboardType(.numberPad)
-                    .onChange(of: expiry) { old, new in expiry = Self.formatted(new, was: old) }
+                Picker("Son kullanma ayı", selection: $month) {
+                    Text("Seç").tag(0)
+                    ForEach(1...12, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
+                }
+                Picker("Son kullanma yılı", selection: $year) {
+                    Text("Seç").tag(0)
+                    ForEach(Self.years, id: \.self) { Text(String($0)).tag($0) }
+                }
                 TextField("Kart sahibi", text: $holder)
                     .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                SecureField("CVV (isteğe bağlı)", text: $cvv).keyboardType(.numberPad)
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     if let error { Label(error, systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.soldOut) }
-                    Label("Sadece bu iPhone'da, Face ID ile korunur. CVV kaydedilmez.", systemImage: "lock.fill")
+                    if isExpired { Label("Bu tarih geçmiş.", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.soldOut) }
+                    Label("Sadece bu iPhone'da, Face ID ile korunur.", systemImage: "lock.fill")
+                    Text("CVV'yi boş bırakırsan ödeme sırasında sen yazarsın. Bu daha güvenlidir.")
                 }
             }
         }
@@ -99,7 +114,8 @@ private struct CardForm: View {
 
     private func save() {
         do {
-            try CardVault.save(.init(number: digits, expiry: expiry, holder: holder.trimmingCharacters(in: .whitespaces)))
+            try CardVault.save(.init(number: digits, expiry: expiry, holder: holder.trimmingCharacters(in: .whitespaces),
+                                      cvv: cvv.isEmpty ? nil : cvv))
             clear()
             dismiss()
         } catch {
@@ -107,12 +123,5 @@ private struct CardForm: View {
         }
     }
 
-    private func clear() { number = ""; expiry = ""; holder = "" }
-
-    /// "1228" -> "12/28", without fighting the delete key.
-    private static func formatted(_ new: String, was old: String) -> String {
-        let digits = String(new.filter { $0.isASCII && $0.isNumber }.prefix(4))
-        if new.count < old.count, digits.count <= 2 { return digits }
-        return digits.count > 2 ? "\(digits.prefix(2))/\(digits.dropFirst(2))" : digits
-    }
+    private func clear() { number = ""; month = 0; year = 0; holder = ""; cvv = "" }
 }

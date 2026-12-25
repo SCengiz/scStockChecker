@@ -347,13 +347,13 @@ final class CartModel {
         if UserDefaults.standard.bool(forKey: CardVault.savedKey) {
             await fillCard()
         } else if isOnPaymentPage {
-            _ = try? await webView?.callAsyncJavaScript(Self.cardScript, arguments: ["number": "", "expiry": "", "holder": ""],
+            _ = try? await webView?.callAsyncJavaScript(Self.cardScript, arguments: ["number": "", "expiry": "", "holder": "", "cvv": ""],
                                                         in: nil, contentWorld: .defaultClient)
         }
     }
 
-    /// Writes the saved card into Zara's payment page after Face ID. The security code and
-    /// "Ödemeyi onayla" are left to the user. Nothing is written on any other address.
+    /// Writes the saved card into Zara's payment page after Face ID, with the security code
+    /// only if it was saved. "Ödemeyi onayla" is always left to the user. Nothing is written on any other address.
     func fillCard() async {
         cardNote = nil
         do {
@@ -361,10 +361,10 @@ final class CartModel {
             // Checked again: the page may have changed while Face ID was asking.
             guard isOnPaymentPage, let webView else { return }
             let result = (try? await webView.callAsyncJavaScript(Self.cardScript, arguments: [
-                "number": card.number, "expiry": card.expiry, "holder": card.holder,
+                "number": card.number, "expiry": card.expiry, "holder": card.holder, "cvv": card.cvv ?? "",
             ], in: nil, contentWorld: .defaultClient)) as? String
             CartLog.add("card: \(result == "filled" ? "filled" : "not filled")")
-            cardNote = result == "filled" ? "Kart yazıldı. CVV'yi gir, tutarı kontrol et." : "Kart yazılamadı. \"Kredi/Banka kartı\"nı seçip tekrar dene ya da elle gir."
+            cardNote = result == "filled" ? (card.cvv == nil ? "Kart yazıldı. CVV'yi gir, tutarı kontrol et." : "Kart yazıldı. Tutarı kontrol et; siparişi sen \"Ödemeyi onayla\"ya basınca verirsin.") : "Kart yazılamadı. \"Kredi/Banka kartı\"nı seçip tekrar dene ya da elle gir."
         } catch {
             cardNote = error.localizedDescription
         }
@@ -386,7 +386,7 @@ final class CartModel {
       await wait(300);
     }
     if (!number) return 'form';
-    const values = { CARD_PAN: number, CARD_MONTH: expiry, CARD_HOLDER: holder };
+    const values = { CARD_PAN: number, CARD_MONTH: expiry, CARD_HOLDER: holder, ...(cvv ? { CARD_CVV: cvv } : {}) };
     if (Object.keys(values).some(n => !field(n))) return 'no-form';
     for (const [name, value] of Object.entries(values)) {
       const input = field(name);
@@ -397,7 +397,7 @@ final class CartModel {
       input.blur();
       await wait(150);
     }
-    field('CARD_CVV')?.focus();
+    if (!cvv) field('CARD_CVV')?.focus();
     const only = s => s.replace(/\\D/g, '');
     return only(field('CARD_PAN')?.value ?? '') === only(number) && only(field('CARD_MONTH')?.value ?? '') === only(expiry) ? 'filled' : 'not-kept';
     """

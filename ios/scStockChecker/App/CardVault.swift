@@ -5,9 +5,9 @@ import Security
 /// The user's card for Zara's payment page. It lives only in this iPhone's Keychain:
 /// opened by Face ID / Touch ID alone (not the passcode), never synced, backed up, logged
 /// or sent to our server. Enrolling another face or finger makes it unreadable.
-/// The security code (CVV) is not part of it on purpose: the user types it every time.
+/// The security code (CVV) is optional: only there when the user chose to save it too.
 enum CardVault {
-    struct Card: Codable { let number: String; let expiry: String; let holder: String }
+    struct Card: Codable { let number: String; let expiry: String; let holder: String; var cvv: String? }
 
     enum Failure: LocalizedError {
         case noBiometrics, notSaved, unreadable
@@ -74,6 +74,10 @@ enum CardVault {
             return total + (v > 9 ? v - 9 : v)
         }
         return sum % 10 == 0
+    }
+
+    static func isValid(cvv: String) -> Bool {
+        (3...4).contains(cvv.count) && cvv.allSatisfy { $0.isASCII && $0.isNumber }
     }
 
     /// "MM/YY", this month or later.

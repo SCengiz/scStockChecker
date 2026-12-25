@@ -309,7 +309,7 @@ struct CheckoutSettingsView: View {
             }
             Section(header: FormHeader("Ödemeye ilerlerken")) {
                 Label("Uygulama \"Devam et\"e basar. Bu, Zara'nın Satın Alma Koşulları'nı senin adına kabul etmek sayılır.", systemImage: "doc.text")
-                Label("Kartın kayıtlıysa Face ID ile yazılır. CVV'yi sen girersin, \"Ödemeyi onayla\"ya her zaman sen basarsın.", systemImage: "hand.tap")
+                Label("Kartın kayıtlıysa Face ID ile yazılır. CVV'yi kaydetmediysen sen girersin. \"Ödemeyi onayla\"ya her zaman sen basarsın.", systemImage: "hand.tap")
                 Label("Bir adım takılırsa Zara'da sepetin açılır.", systemImage: "arrow.uturn.backward")
             }
             .font(.footnote).foregroundStyle(.secondary)
