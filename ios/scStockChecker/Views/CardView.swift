@@ -81,7 +81,7 @@ struct CardView: View {
     }
 }
 
-private struct CardForm: View {
+struct CardForm: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     let isChange: Bool

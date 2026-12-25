@@ -372,6 +372,7 @@ final class CartModel {
         if UserDefaults.standard.bool(forKey: CardVault.savedKey) {
             await fillCard()
         } else if isOnPaymentPage {
+            CartLog.add("card: none saved")
             _ = try? await webView?.callAsyncJavaScript(Self.cardScript, arguments: ["number": "", "expiry": "", "holder": "", "cvv": ""],
                                                         in: nil, contentWorld: .defaultClient)
         }
@@ -682,6 +683,7 @@ struct StoreCartView: View {
     @Environment(\.openURL) private var openURL
     @State private var model: CartModel
     @AppStorage(CardVault.savedKey) private var hasCard = false
+    @State private var addsCard = false
     @Environment(\.scenePhase) private var scenePhase
 
     init(request: CartRequest) { _model = State(initialValue: CartModel(request)) }
@@ -698,6 +700,8 @@ struct StoreCartView: View {
                 .overlay { if model.isPaymentPage, scenePhase != .active { Color(.systemBackground).ignoresSafeArea() } }
                 .overlay { if model.status == .signedIn { signedIn } }
                 .sensoryFeedback(.success, trigger: model.status) { _, new in new == .signedIn }
+                // Saved from here: written into the waiting payment page straight away.
+                .sheet(isPresented: $addsCard, onDismiss: { if hasCard { Task { await model.fillCard() } } }) { CardForm(isChange: false) }
                 .onChange(of: model.isDone) { _, done in if done { dismiss() } }
                 .navigationTitle("Zara")
                 .navigationBarTitleDisplayMode(.inline)
@@ -776,13 +780,15 @@ struct StoreCartView: View {
         case .paying:
             VStack(spacing: 0) {
                 note(model.isPaymentPage
-                     ? model.cardNote ?? "Tutarı kontrol et, kartını gir. Siparişi sen \"Ödemeyi onayla\"ya basınca verirsin."
+                     ? model.cardNote ?? (hasCard ? "" : "Kayıtlı kartın yok. Kart ekle'ye bas, bir kez kaydet; bundan sonra kendiliğinden yazılır. ") + "Tutarı kontrol et, kartını gir. Siparişi sen \"Ödemeyi onayla\"ya basınca verirsin."
                      : "Ürünü, adresi ve tutarı kontrol et. Kabul ediyorsan sözleşmeyi onayla.", "creditcard", .primary)
                 if model.isPaymentPage {
                     HStack {
                         if hasCard {
                             Button(model.cardNote == nil ? "Kartımı doldur" : "Tekrar doldur", systemImage: "creditcard") { Task { await model.fillCard() } }
                                 .mainButton()
+                        } else {
+                            Button("Kart ekle", systemImage: "creditcard") { addsCard = true }.mainButton()
                         }
                         Button("Safari'de aç", systemImage: "safari") {
                             if let url = model.webView?.url { openURL(url) }
