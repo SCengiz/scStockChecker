@@ -60,6 +60,9 @@ enum ZaraAccount {
     /// What Zara's page last showed: signed in or not, and when.
     static let signedInKey = "zaraSignedIn"
     static let checkedAtKey = "zaraCheckedAt"
+    /// "Ödemeye kadar ilerle": off until the user turns it on, as it accepts Zara's purchase terms.
+    static let checkoutKey = "zaraGoesToCheckout"
+    static var goesToCheckout: Bool { UserDefaults.standard.bool(forKey: checkoutKey) }
     static func note(signedIn: Bool) {
         UserDefaults.standard.set(signedIn, forKey: signedInKey)
         UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: checkedAtKey)

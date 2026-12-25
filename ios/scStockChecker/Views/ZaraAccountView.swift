@@ -12,6 +12,7 @@ struct ZaraAccountView: View {
     @State private var isChecking = false
     @AppStorage(ZaraAccount.signedInKey) private var isSignedIn = false
     @AppStorage(ZaraAccount.checkedAtKey) private var checkedAt = 0.0
+    @AppStorage(ZaraAccount.checkoutKey) private var goesToCheckout = false
 
     private var trimmed: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -50,6 +51,12 @@ struct ZaraAccountView: View {
                 }
             } footer: {
                 Text("Durum, Zara sayfası en son açıldığında görülen haldir. Çıkış sadece bu uygulamadaki Zara sayfasını etkiler; Zara uygulaman açık kalır.")
+            }
+            Section {
+                Toggle(isOn: $goesToCheckout) { Label("Ödemeye kadar ilerle", systemImage: "creditcard") }
+                    .tint(Palette.inStock)
+            } footer: {
+                Text("Açıkken seçtiğin beden sepete eklenince uygulama sadece o ürünle, Zara'daki kayıtlı adresine göre sözleşme ekranına kadar ilerler. Bunun için \"Devam et\"e basar; bu, Zara'nın Satın Alma Koşulları'nı senin adına kabul etmek sayılır. Sözleşmeyi, kartını ve ödemeyi her zaman sen onaylarsın. Kart bilgilerin uygulamada saklanmaz. Bir adım takılırsa Zara'da sepetin açılır.")
             }
             if let saved {
                 Section {

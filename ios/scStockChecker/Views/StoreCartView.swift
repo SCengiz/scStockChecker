@@ -33,11 +33,13 @@ enum CartLog {
 @MainActor
 @Observable
 final class CartModel {
-    enum Status: Equatable { case browsing, preparing, signingIn, signInNeeded, signedIn, adding(String), added(String), guest(String) }
+    enum Status: Equatable { case browsing, preparing, signingIn, signInNeeded, signedIn, adding(String), added(String), guest(String), checkingOut, paying }
 
     let request: CartRequest
     var status: Status = .browsing
     var isLoading = true
+    /// Zara's card form is on screen.
+    var isPaymentPage = false
     /// The Zara app took over; the page can close.
     var isDone = false
     @ObservationIgnored weak var webView: WKWebView?
@@ -55,8 +57,8 @@ final class CartModel {
     /// Zara's pages stay behind the progress screen until the user is needed.
     var isCovered: Bool {
         switch status {
-        case .preparing, .signingIn, .adding, .added, .signedIn: true
-        case .browsing, .signInNeeded, .guest: false
+        case .preparing, .signingIn, .adding, .added, .signedIn, .checkingOut: true
+        case .browsing, .signInNeeded, .guest, .paying: false
         }
     }
 
@@ -78,7 +80,9 @@ final class CartModel {
 
     func pageLoaded() {
         let url = webView?.url
-        CartLog.add("page: \(webView?.title ?? "nil") | \(url?.host() ?? "")\(url?.path ?? "")")
+        isPaymentPage = url?.host() == "payments.zara.com"
+        // The payment page's address belongs to one order; it is not written down.
+        CartLog.add("page: \(webView?.title ?? "nil") | \(url?.host() ?? "")\(isPaymentPage ? "" : url?.path ?? "")")
         if isSignInPage {
             isLoading = false
             if step == .start || (step == .idle && size == nil) { step = .signIn }
@@ -275,8 +279,12 @@ final class CartModel {
         CartLog.add("result: \(result ?? "nil") | \(size) | \(webView.url?.absoluteString ?? "") | \(webView.title ?? "")")
         switch result {
         case "added":
-            status = .added(size)
-            await openCartInZaraApp()
+            if ZaraAccount.goesToCheckout, let color = colorId {
+                await checkOut(color: color, size: size)
+            } else {
+                status = .added(size)
+                await openCartInZaraApp()
+            }
         case "added-guest":
             // A signed-out cart exists only in this page; the Zara app would show an empty one.
             // Signing in moves it to the account's cart.
@@ -294,6 +302,122 @@ final class CartModel {
             isDone = true
         }
     }
+
+    private var colorId: String? {
+        URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "v1" }?.value
+    }
+
+    /// Opted in ("Ödemeye kadar ilerle"): from the cart to Zara's sales contract, with only
+    /// this item. The contract, the card and the payment are the user's own taps, always.
+    /// Anything unexpected ends in the Zara app's cart, as without the option.
+    private func checkOut(color: String, size: String) async {
+        status = .checkingOut
+        openCart()
+        var lastPath = ""
+        var cartVisits = 0
+        let end = Date.now.addingTimeInterval(50)
+        while Date.now < end {
+            try? await Task.sleep(for: .milliseconds(400))
+            // The user took over or closed the page.
+            guard status == .checkingOut, let webView else { return }
+            // Zara moves between these steps without loading a new page.
+            guard let url = webView.url else { continue }
+            // Zara asked to sign in again; afterwards it returns to the cart.
+            guard url.host() == "www.zara.com" else { lastPath = ""; continue }
+            guard url.path != lastPath else { continue }
+            let stage = url.path.hasSuffix("/shop/cart") ? "cart"
+                : url.path.hasSuffix("/shipping/method-selection") ? "delivery"
+                : url.path.hasSuffix("/order/summary") ? "summary" : nil
+            guard let stage else { continue }
+            if stage == "cart" { cartVisits += 1 }
+            guard cartVisits <= 2 else { break }
+            let result = (try? await webView.callAsyncJavaScript(
+                Self.checkoutScript, arguments: ["stage": stage, "color": color, "size": size],
+                in: nil, contentWorld: .defaultClient)) as? String
+            CartLog.add("checkout: \(stage) \(result ?? "page changed")")
+            guard status == .checkingOut else { return }
+            // Nil: the page was still being replaced; look again.
+            guard let result else { continue }
+            if result == "contract" {
+                status = .paying
+                return
+            }
+            guard result == "next" else { break }
+            lastPath = url.path
+        }
+        guard status == .checkingOut else { return }
+        CartLog.add("checkout: stopped at \(lastPath)")
+        status = .added(size)
+        await openCartInZaraApp()
+    }
+
+    /// One checkout step. Presses only "Devam et"; never the contract's or the payment's button.
+    private static let checkoutScript = """
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const until = async (fn, ms) => {
+      for (const end = Date.now() + ms; Date.now() < end; await wait(200)) { const v = fn(); if (v) return v; }
+      return null;
+    };
+    const next = () => {
+      const b = document.querySelector('button[data-qa-id="shop-continue"]:not([disabled])');
+      return b && /^devam et/i.test(b.textContent.trim()) ? b : null;
+    };
+    // Pressed after this script has answered, as the page may be replaced.
+    const go = () => { const b = next(); if (!b) return 'no-continue'; setTimeout(() => b.click(), 50); return 'next'; };
+
+    if (stage === 'cart') {
+      const norm = s => s.toLocaleLowerCase('tr').replace(/\\s+/g, ' ').trim();
+      const short = s => norm(s).replace(/\\s*\\(.*\\)$/, '');
+      const rows = () => [...document.querySelectorAll('.shop-cart-item__details')].map(e => ({
+        box: e.querySelector('input[type="checkbox"][name^="shop-cart-item-checkbox"]'),
+        color: new URL(e.querySelector('a[href*="v1="]')?.href ?? location.href).searchParams.get('v1'),
+        size: e.querySelector('.shop-cart-item-details-base__size')?.textContent ?? '',
+        quantity: Number(e.querySelector('input[role="spinbutton"]')?.value),
+      })).filter(r => r.box);
+      if (!await until(() => rows().length && next(), 12000)) return 'cart-not-ready';
+      await wait(800);
+      const mine = () => {
+        const same = rows().filter(r => r.color === color);
+        const exact = same.filter(r => norm(r.size) === norm(size));
+        return exact.length ? exact : same.filter(r => short(r.size) === short(size));
+      };
+      if (mine().length !== 1) return 'item-not-found';
+      if (mine()[0].quantity !== 1) return 'more-than-one';
+      // Everything else stays in the cart, only not in this order.
+      for (let i = 0; i < 40; i++) {
+        const name = mine()[0]?.box.name;
+        const wrong = rows().find(r => r.box.checked !== (r.box.name === name));
+        if (!wrong) break;
+        wrong.box.click();
+        await wait(700);
+      }
+      await wait(800);
+      const chosen = rows().filter(r => r.box.checked);
+      if (chosen.length !== 1 || chosen[0].box.name !== mine()[0]?.box.name) return 'not-only-item';
+      return go();
+    }
+
+    if (stage === 'delivery') {
+      // Home delivery to the saved address, as Zara itself preselects it.
+      const ready = await until(() => {
+        const methods = [...document.querySelectorAll('input[name="shipping-method"]')];
+        return document.querySelector('input[name="delivery-group-selection"][value="home"]:checked')
+          && (!methods.length || methods.some(e => e.checked))
+          && document.querySelector('[data-qa-action="delivery-cell-open-address-drawer"]')?.innerText.trim().length > 25
+          && next();
+      }, 10000);
+      return ready ? go() : 'no-saved-address';
+    }
+
+    if (!await until(() => document.querySelector('.order-summary-shipping') && next(), 10000)) return 'summary-not-ready';
+    await wait(600);
+    // With a payment method already chosen, "Devam et" could be the order itself.
+    if (document.querySelector('[class*="order-summary-payment-method"]')) return 'payment-already-chosen';
+    if (document.querySelectorAll('.delivery-carousel__items img').length !== 1) return 'not-only-item';
+    next().click();
+    return await until(() => document.querySelector('[data-qa-id="TurkeyLegalAdvice-Checkout-Button"], [data-qa-action="TurkeyLegalAdvice-Checkout-Button"]')
+      ?.getClientRects().length, 10000) ? 'contract' : 'no-contract';
+    """
 
     /// Presses the page's own "Ekle" and the size, then waits for the cart count to go up.
     private static let addScript = """
@@ -390,7 +514,7 @@ struct StoreCartView: View {
         .background(Color(.systemBackground))
         .task {
             // Never leave the user behind a spinner.
-            try? await Task.sleep(for: .seconds(75))
+            try? await Task.sleep(for: .seconds(100))
             if !Task.isCancelled { model.showPage() }
         }
     }
@@ -399,6 +523,7 @@ struct StoreCartView: View {
         switch model.status {
         case .signingIn: "Zara hesabına giriş yapılıyor…"
         case .adding(let size): "\(size) beden sepete ekleniyor…"
+        case .checkingOut: "Sepete eklendi, ödemeye ilerleniyor…"
         default: "Zara açılıyor…"
         }
     }
@@ -432,6 +557,19 @@ struct StoreCartView: View {
                 }
                 .controlSize(.small)
                 .frame(maxWidth: .infinity).padding(.bottom, 10).background(.bar)
+            }
+        case .paying:
+            VStack(spacing: 0) {
+                note(model.isPaymentPage
+                     ? "Tutarı kontrol et, kartını gir. Siparişi sen \"Ödemeyi onayla\"ya basınca verirsin."
+                     : "Ürünü, adresi ve tutarı kontrol et. Kabul ediyorsan sözleşmeyi onayla.", "creditcard", .primary)
+                if model.isPaymentPage {
+                    Button("Kart otomatik dolmuyorsa Safari'de aç", systemImage: "safari") {
+                        if let url = model.webView?.url { openURL(url) }
+                    }
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity).padding(.bottom, 10).background(.bar)
+                }
             }
         default: EmptyView()
         }
