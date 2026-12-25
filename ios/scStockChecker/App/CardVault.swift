@@ -20,9 +20,8 @@ enum CardVault {
     }
 
     /// Only whether a card is saved; nothing about the card itself is kept outside the Keychain.
-    static let savedKey = "zaraCardSaved"
-    /// Unset for a card saved while Face ID was still asked: opened with it once, then saved anew.
-    private static let withoutFaceIDKey = "zaraCardWithoutFaceID"
+    /// Not set for cards saved while Face ID was still asked: those are entered again.
+    static let savedKey = "zaraCardWithoutFaceID"
     private static var query: [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: "zara-card", kSecAttrAccount: "card"]
     }
@@ -35,30 +34,18 @@ enum CardVault {
         q[kSecValueData] = data
         guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else { throw Failure.notSaved }
         UserDefaults.standard.set(true, forKey: savedKey)
-        UserDefaults.standard.set(true, forKey: withoutFaceIDKey)
     }
 
-    /// Nil when the user cancels the one Face ID question an older card still asks.
-    static func open() async throws -> Card? {
+    /// Never asks anything: a card that would need Face ID counts as not saved.
+    static func open() throws -> Card {
         let context = LAContext()
-        context.localizedReason = "Kartını Zara'nın ödeme sayfasına yazmak için"
-        context.localizedFallbackTitle = ""
+        context.interactionNotAllowed = true
         var q = query
         q[kSecReturnData] = true
         q[kSecUseAuthenticationContext] = context
-        let request = q as CFDictionary
-        // The Keychain waits for the face, so not on the main thread.
-        let card: Card? = try await Task.detached {
-            var out: CFTypeRef?
-            switch SecItemCopyMatching(request, &out) {
-            case errSecSuccess:
-                guard let data = out as? Data, let card = try? JSONDecoder().decode(Card.self, from: data) else { throw Failure.unreadable }
-                return card
-            case errSecUserCanceled: return nil
-            default: throw Failure.unreadable
-            }
-        }.value
-        if let card, !UserDefaults.standard.bool(forKey: withoutFaceIDKey) { try? save(card) }
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data,
+              let card = try? JSONDecoder().decode(Card.self, from: data) else { throw Failure.unreadable }
         return card
     }
 

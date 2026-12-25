@@ -59,8 +59,8 @@ struct CardView: View {
         }
         .navigationTitle("Kartım")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $isEditing, onDismiss: { Task { await load() } }) { CardForm(isChange: isSaved) }
-        .task { await load() }
+        .sheet(isPresented: $isEditing, onDismiss: { load() }) { CardForm(isChange: isSaved) }
+        .onAppear { load() }
         .confirmationDialog("Kart silinsin mi?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
             Button("Kartı sil", role: .destructive) { CardVault.delete(); summary = nil }
         }
@@ -73,8 +73,8 @@ struct CardView: View {
         }
     }
 
-    private func load() async {
-        guard isSaved, let card = try? await CardVault.open() else { summary = nil; return }
+    private func load() {
+        guard isSaved, let card = try? CardVault.open() else { summary = nil; return }
         let date = card.expiry.split(separator: "/")
         summary = Summary(lastDigits: String(card.number.suffix(4)), holder: card.holder,
                           expiry: date.count == 2 ? "\(date[0])/20\(date[1])" : card.expiry, hasCVV: card.cvv != nil)

@@ -378,21 +378,24 @@ final class CartModel {
     func fillCard() async {
         cardNote = nil
         do {
-            guard isOnPaymentPage, let card = try await CardVault.open() else { return }
-            // Checked again: the page may have changed meanwhile.
-            guard isOnPaymentPage, let webView else { return }
+            guard isOnPaymentPage, let webView else {
+                CartLog.add("card: not on the payment page")
+                return
+            }
+            let card = try CardVault.open()
             let result = (try? await webView.callAsyncJavaScript(Self.cardScript, arguments: [
                 "number": card.number, "expiry": card.expiry, "holder": card.holder, "cvv": card.cvv ?? "",
             ], in: nil, contentWorld: .defaultClient)) as? String
-            CartLog.add("card: \(result == "filled" ? "filled" : "not filled")")
+            CartLog.add("card: \(result ?? "page changed")")
             cardNote = result == "filled" ? (card.cvv == nil ? "Kart yazıldı. CVV'yi gir, tutarı kontrol et." : "Kart yazıldı. Tutarı kontrol et; siparişi sen \"Ödemeyi onayla\"ya basınca verirsin.") : "Kart yazılamadı. \"Kredi/Banka kartı\"nı seçip tekrar dene ya da elle gir."
         } catch {
+            CartLog.add("card: could not be opened")
             cardNote = error.localizedDescription
         }
     }
 
     private var isOnPaymentPage: Bool {
-        webView?.url?.scheme == "https" && webView?.url?.host() == "payments.zara.com" && webView?.hasOnlySecureContent == true
+        webView?.url?.scheme == "https" && webView?.url?.host() == "payments.zara.com"
     }
 
     private static let cardScript = """
