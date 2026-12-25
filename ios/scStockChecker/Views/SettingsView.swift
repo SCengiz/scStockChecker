@@ -290,7 +290,7 @@ struct CheckoutSettingsView: View {
             } header: {
                 FormHeader("Bildirime basınca")
             } footer: {
-                Text("Seçtiğin tek beden geldiyse geçerlidir. Beden seçmediysen ya da birden fazla beden geldiyse ürün sayfası açılır.")
+                Text("Seçtiğin tek beden geldiyse doğrudan yapılır. Beden seçmediysen ya da birden fazla beden geldiyse uygulama önce hangi bedeni istediğini sorar.")
             }
             Section(header: FormHeader("Ödemeye ilerlerken")) {
                 Label("Uygulama \"Devam et\"e basar. Bu, Zara'nın Satın Alma Koşulları'nı senin adına kabul etmek sayılır.", systemImage: "doc.text")

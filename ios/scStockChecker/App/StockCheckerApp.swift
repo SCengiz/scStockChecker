@@ -5,6 +5,8 @@ struct StockCheckerApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store = Store()
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
+    /// Picked in the size question; opens once that sheet is gone.
+    @State private var picked: CartRequest?
 
     var body: some Scene {
         WindowGroup {
@@ -12,6 +14,15 @@ struct StockCheckerApp: App {
                 .environment(store)
                 .preferredColorScheme(theme.colorScheme)
                 .fullScreenCover(item: Bindable(Push.shared).cartRequest) { StoreCartView(request: $0).id($0.id) }
+                .sheet(item: Bindable(Push.shared).sizeChoice, onDismiss: {
+                    if let picked { Push.shared.cartRequest = picked }
+                    picked = nil
+                }) { choice in
+                    SizeChoiceView(choice: choice) { picked = $0; Push.shared.sizeChoice = nil }
+                        .id(choice.id)
+                        .environment(store)
+                        .preferredColorScheme(theme.colorScheme)
+                }
                 .task {
                     #if DEBUG
                     // Try the cart page without a notification: CART_TEST="<url>|<size>[,<size>]".

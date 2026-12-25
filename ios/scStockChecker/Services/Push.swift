@@ -21,6 +21,8 @@ final class Push {
     var pendingURL: URL?
     /// Restock tapped in a notification, shown in the in-app Zara page.
     var cartRequest: CartRequest?
+    /// Restock whose size the user picks first, asked by the app.
+    var sizeChoice: SizeChoice?
 
     /// Asks once for permission, then registers with Apple; called after sign-in.
     func start() async {
@@ -97,7 +99,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             await MainActor.run { Push.shared.cartRequest = CartRequest(url: url, sizes: sizes) }
             return
         }
-        // Everything else (several or unpicked sizes: the user picks) goes to the store (its app if installed); the app view is only the fallback.
+        // Several or unpicked sizes at Zara: ask which one. "Mağazada aç" still opens the store.
+        if response.actionIdentifier != "OPEN", CartRequest.supports(url),
+           let raw = info["item_id"] as? String, let id = UUID(uuidString: raw) {
+            await MainActor.run { Push.shared.cartRequest = nil; Push.shared.sizeChoice = SizeChoice(itemId: id, url: url) }
+            return
+        }
+        // Everything else goes to the store (its app if installed); the app view is only the fallback.
         let opened = await UIApplication.shared.open(url)
         if !opened { await MainActor.run { Push.shared.pendingURL = url } }
     }

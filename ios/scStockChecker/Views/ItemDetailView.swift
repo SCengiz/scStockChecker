@@ -53,16 +53,19 @@ struct ItemDetailView: View {
                 if let url = item.productURL {
                     let inStock = item.stockState == .wantedInStock
                     let cartSize = CartRequest.supports(url) ? item.cartSize : nil
+                    let asksSize = CartRequest.supports(url) && inStock && cartSize == nil
                     Button {
                         if let cartSize {
                             Push.shared.cartRequest = CartRequest(url: url, sizes: [cartSize])
+                        } else if asksSize {
+                            Push.shared.sizeChoice = SizeChoice(itemId: item.id, url: url)
                         } else {
                             openURL(url)
                         }
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: inStock ? "bag.fill.badge.plus" : "bag.fill")
-                            Text(cartSize.map { "\(TrackedItem.shortSize($0)) stokta! Sepete ekle" } ?? (inStock ? "Stokta! \(item.brand.brandDisplayName)'da aç" : "\(item.brand.brandDisplayName)'da aç"))
+                            Text(cartSize.map { "\(TrackedItem.shortSize($0)) stokta! Sepete ekle" } ?? (asksSize ? "Stokta! Beden seç" : inStock ? "Stokta! \(item.brand.brandDisplayName)'da aç" : "\(item.brand.brandDisplayName)'da aç"))
                             Image(systemName: "arrow.up.right").font(.subheadline.weight(.bold)).opacity(0.8)
                         }
                         .font(.headline)
