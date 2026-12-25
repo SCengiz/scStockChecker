@@ -281,20 +281,38 @@ struct FrequencySettingsView: View {
 /// What a restock of a picked size does in Zara: stop at the cart, or go on to the payment.
 struct CheckoutSettingsView: View {
     @AppStorage(ZaraAccount.checkoutKey) private var goesToCheckout = false
+    @AppStorage(ZaraAccount.contractKey) private var acceptsContract = false
+    @AppStorage(ZaraAccount.addressLabelKey) private var address = ""
 
     var body: some View {
         Form {
             Section {
                 choice("Sepete ekle", "Beden sepete eklenir, Zara uygulaması sepetle açılır.", selected: !goesToCheckout) { goesToCheckout = false }
-                choice("Ödemeye ilerle", "Sepete eklenir; kayıtlı adresinle sözleşme ekranına kadar ilerler.", selected: goesToCheckout) { goesToCheckout = true }
+                choice("Ödemeye ilerle", "Sepete eklenir; seçtiğin adresle ödemeye doğru ilerler.", selected: goesToCheckout) { goesToCheckout = true }
             } header: {
                 FormHeader("Bildirime basınca")
             } footer: {
                 Text("Seçtiğin tek beden geldiyse doğrudan yapılır. Beden seçmediysen ya da birden fazla beden geldiyse uygulama önce hangi bedeni istediğini sorar.")
             }
+            if goesToCheckout {
+                Section {
+                    NavigationLink { AddressView() } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Teslimat adresi")
+                            Text(address.isEmpty ? "Seçilmedi: Zara'nın seçtiği adres kullanılır" : address)
+                                .font(.footnote).foregroundStyle(address.isEmpty ? Palette.warning : .secondary)
+                        }
+                    }
+                    Toggle("Satış sözleşmesini de onayla", isOn: $acceptsContract).tint(Palette.inStock)
+                } footer: {
+                    Text(acceptsContract
+                         ? "Uygulama her siparişte Zara'nın Mesafeli Satış Sözleşmesi'ni senin adına onaylar ve doğrudan kart ekranını açar."
+                         : "Kapalıyken sözleşme ekranında durur, \"Onayla\"ya sen basarsın.")
+                }
+            }
             Section(header: FormHeader("Ödemeye ilerlerken")) {
                 Label("Uygulama \"Devam et\"e basar. Bu, Zara'nın Satın Alma Koşulları'nı senin adına kabul etmek sayılır.", systemImage: "doc.text")
-                Label("Sözleşmeyi ve ödemeyi her zaman sen onaylarsın.", systemImage: "hand.tap")
+                Label("Kartın kayıtlıysa Face ID ile yazılır. CVV'yi sen girersin, \"Ödemeyi onayla\"ya her zaman sen basarsın.", systemImage: "hand.tap")
                 Label("Bir adım takılırsa Zara'da sepetin açılır.", systemImage: "arrow.uturn.backward")
             }
             .font(.footnote).foregroundStyle(.secondary)

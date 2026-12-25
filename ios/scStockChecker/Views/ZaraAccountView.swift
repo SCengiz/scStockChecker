@@ -115,19 +115,17 @@ struct ZaraAccountView: View {
         }
     }
 
-    private static let logon = URL(string: "https://www.zara.com/tr/tr/logon")!
-
     private func startSignIn() {
         // Without a usable saved account only the user can sign in.
         guard ZaraAccount.canSignIn || isSignedIn else { return openPage() }
         isChecking = isSignedIn && !justSaved
-        signIn = CartModel(CartRequest(url: Self.logon))
+        signIn = CartModel(CartRequest(url: ZaraAccount.logon))
         signIn?.status = .signingIn
     }
 
     private func openPage() {
         signIn = nil
-        Push.shared.cartRequest = CartRequest(url: Self.logon, isManual: true)
+        Push.shared.cartRequest = CartRequest(url: ZaraAccount.logon, isManual: true)
     }
 
     /// Zara's page has to be in the window to run; it is laid out full size but never seen.

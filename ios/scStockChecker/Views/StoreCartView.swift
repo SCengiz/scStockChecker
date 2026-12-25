@@ -405,8 +405,27 @@ final class CartModel {
         URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "v1" }?.value
     }
 
+    /// The addresses in the signed-in Zara account, asked from Zara's own page. Nil when it did not answer.
+    func savedAddresses() async -> [ZaraAddress]? {
+        let json = (try? await webView?.callAsyncJavaScript("""
+        const store = location.pathname.split('/').slice(1, 3).join('/');
+        const r = await fetch(`/${store}/user/address?ajax=true`);
+        if (!r.ok) return null;
+        const list = (await r.json()).addresses;
+        if (!Array.isArray(list)) return null;
+        const text = (...parts) => parts.filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim();
+        return JSON.stringify(list.filter(a => !a.isIncomplete).map(a => ({
+          id: String(a.id), name: text(a.firstName, a.lastName), line: text(...(a.addressLines ?? [])),
+          place: [a.district, a.city].filter(Boolean).join(', '), isPrimary: !!a.isPrimary })));
+        """, arguments: [:], in: nil, contentWorld: .defaultClient)) as? String
+        let found = json.flatMap { try? JSONDecoder().decode([ZaraAddress].self, from: Data($0.utf8)) }
+        CartLog.add("addresses: \(found.map { "\($0.count)" } ?? "not read")")
+        return found
+    }
+
     /// Opted in ("Ödemeye kadar ilerle"): from the cart to Zara's sales contract, with only
-    /// this item. The contract, the card and the payment are the user's own taps, always.
+    /// this item, sent to the address chosen in Settings. The contract is the user's own tap
+    /// unless they turned that on too; the payment always is.
     /// Anything unexpected ends in the Zara app's cart, as without the option.
     private func checkOut(color: String, size: String) async {
         status = .checkingOut
@@ -430,13 +449,17 @@ final class CartModel {
             if stage == "cart" { cartVisits += 1 }
             guard cartVisits <= 2 else { break }
             let result = (try? await webView.callAsyncJavaScript(
-                Self.checkoutScript, arguments: ["stage": stage, "color": color, "size": size],
+                Self.checkoutScript, arguments: ["stage": stage, "color": color, "size": size, "addressId": ZaraAccount.addressId],
                 in: nil, contentWorld: .defaultClient)) as? String
             CartLog.add("checkout: \(stage) \(result ?? "page changed")")
             guard status == .checkingOut else { return }
             // Nil: the page was still being replaced; look again.
             guard let result else { continue }
             if result == "contract" {
+                if ZaraAccount.acceptsContract {
+                    let pressed = (try? await webView.callAsyncJavaScript(Self.contractScript, arguments: [:], in: nil, contentWorld: .defaultClient)) as? Bool
+                    CartLog.add("checkout: contract \(pressed == true ? "accepted, as set by the user" : "left to the user")")
+                }
                 status = .paying
                 return
             }
@@ -448,6 +471,16 @@ final class CartModel {
         status = .added(size)
         await openCartInZaraApp()
     }
+
+    /// Only for users who turned it on, and only on the shop's own summary page.
+    private static let contractScript = """
+    if (location.origin !== 'https://www.zara.com' || !location.pathname.endsWith('/order/summary')) return false;
+    const b = document.querySelector('[data-qa-id="TurkeyLegalAdvice-Checkout-Button"], [data-qa-action="TurkeyLegalAdvice-Checkout-Button"]');
+    if (!b || b.disabled || !/^onayla$/i.test(b.textContent.trim())) return false;
+    // Pressed after this script has answered, as the page is replaced.
+    setTimeout(() => b.click(), 50);
+    return true;
+    """
 
     /// One checkout step. Presses only "Devam et"; never the contract's or the payment's button.
     private static let checkoutScript = """
@@ -466,12 +499,14 @@ final class CartModel {
     if (stage === 'cart') {
       const norm = s => s.toLocaleLowerCase('tr').replace(/\\s+/g, ' ').trim();
       const short = s => norm(s).replace(/\\s*\\(.*\\)$/, '');
-      const rows = () => [...document.querySelectorAll('.shop-cart-item__details')].map(e => ({
-        box: e.querySelector('input[type="checkbox"][name^="shop-cart-item-checkbox"]'),
+      // On phones the checkbox sits next to the details, not inside them.
+      const rows = () => [...document.querySelectorAll('input[type="checkbox"][name^="shop-cart-item-checkbox"]')]
+        .map(box => ({ box, e: box.closest('.shop-cart-item') })).filter(r => r.e).map(({ box, e }) => ({
+        box,
         color: new URL(e.querySelector('a[href*="v1="]')?.href ?? location.href).searchParams.get('v1'),
         size: e.querySelector('.shop-cart-item-details-base__size')?.textContent ?? '',
         quantity: Number(e.querySelector('input[role="spinbutton"]')?.value),
-      })).filter(r => r.box);
+      }));
       if (!await until(() => rows().length && next(), 12000)) return 'cart-not-ready';
       await wait(800);
       const mine = () => {
@@ -496,7 +531,31 @@ final class CartModel {
     }
 
     if (stage === 'delivery') {
-      // Home delivery to the saved address, as Zara itself preselects it.
+      // Home delivery, to the address chosen in the app or else the one Zara preselects.
+      if (addressId) {
+        const plain = s => (s ?? '').toLocaleLowerCase('tr').replace(/[^\\p{L}\\p{N}]/gu, '');
+        const store = location.pathname.split('/').slice(1, 3).join('/');
+        const list = (await fetch(`/${store}/user/address?ajax=true`).then(r => r.json()).catch(() => null))?.addresses ?? [];
+        const wanted = list.find(a => String(a.id) === addressId);
+        const key = plain((wanted?.addressLines ?? []).join(''));
+        if (!key) return 'address-not-found';
+        const open = () => document.querySelector('[data-qa-action="delivery-cell-open-address-drawer"]');
+        if (!await until(() => open()?.innerText.trim().length > 25, 12000)) return 'no-saved-address';
+        const shown = () => plain(open()?.innerText).includes(key);
+        if (!shown()) {
+          open().click();
+          const cells = await until(() => {
+            const all = [...document.querySelectorAll('[role="dialog"] button[data-qa-id="address-list-secondary-action"]')];
+            return all.length ? all : null;
+          }, 6000) ?? [];
+          const mine = cells.filter(c => plain(c.querySelector('[data-qa-qualifier="address-addresslines"]')?.textContent) === key);
+          if (mine.length !== 1) return 'address-not-found';
+          mine[0].click();
+          if (!await until(shown, 10000)) return 'address-not-changed';
+          // The delivery options are asked again for the new address.
+          await wait(1500);
+        }
+      }
       const ready = await until(() => {
         const methods = [...document.querySelectorAll('input[name="shipping-method"]')];
         return document.querySelector('input[name="delivery-group-selection"][value="home"]:checked')

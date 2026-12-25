@@ -48,6 +48,9 @@ enum ZaraAccount {
     static func delete() {
         SecItemDelete(query as CFDictionary)
         isBlocked = false
+        // The address belongs to that account.
+        UserDefaults.standard.removeObject(forKey: addressIdKey)
+        UserDefaults.standard.removeObject(forKey: addressLabelKey)
     }
 
     /// Set when a password is submitted and cleared once signed in: a wrong password is
@@ -62,6 +65,14 @@ enum ZaraAccount {
     static let checkedAtKey = "zaraCheckedAt"
     /// "Ödemeye kadar ilerle": off until the user turns it on, as it accepts Zara's purchase terms.
     static let checkoutKey = "zaraGoesToCheckout"
+    /// Also presses "Onayla" on Zara's sales contract: off until the user turns it on.
+    static let contractKey = "zaraAcceptsContract"
+    static var acceptsContract: Bool { UserDefaults.standard.bool(forKey: contractKey) }
+    /// The Zara address the checkout uses; empty leaves Zara's own choice.
+    static let addressIdKey = "zaraAddressId"
+    static let addressLabelKey = "zaraAddressLabel"
+    static var addressId: String { UserDefaults.standard.string(forKey: addressIdKey) ?? "" }
+    static let logon = URL(string: "https://www.zara.com/tr/tr/logon")!
     static var goesToCheckout: Bool { UserDefaults.standard.bool(forKey: checkoutKey) }
     static func note(signedIn: Bool) {
         UserDefaults.standard.set(signedIn, forKey: signedInKey)
