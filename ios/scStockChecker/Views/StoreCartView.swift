@@ -33,7 +33,7 @@ enum CartLog {
 @MainActor
 @Observable
 final class CartModel {
-    enum Status: Equatable { case browsing, preparing, signingIn, signInNeeded, signedIn, adding(String), added(String), guest(String), checkingOut, paying }
+    enum Status: Equatable { case browsing, preparing, signingIn, signInNeeded, signedIn, adding(String), added(String), guest(String), checkingOut, paying, stopped(String) }
 
     let request: CartRequest
     var status: Status = .browsing
@@ -41,6 +41,8 @@ final class CartModel {
     /// Zara's card form is on screen.
     var isPaymentPage = false
     var cardNote: String?
+    /// The size is in the cart, only the way to the payment stopped.
+    var canContinue = false
     /// The Zara app took over; the page can close.
     var isDone = false
     @ObservationIgnored weak var webView: WKWebView?
@@ -61,7 +63,7 @@ final class CartModel {
     var isCovered: Bool {
         switch status {
         case .preparing, .signingIn, .adding, .added, .signedIn, .checkingOut: true
-        case .browsing, .signInNeeded, .guest, .paying: false
+        case .browsing, .signInNeeded, .guest, .paying, .stopped: false
         }
     }
 
@@ -353,6 +355,8 @@ final class CartModel {
             hasRetried = true
             step = .add
             webView.load(URLRequest(url: request.url))
+        case _ where ZaraAccount.goesToCheckout:
+            status = .stopped(result == "sold-out" ? "\(size) beden tükenmiş." : "\(size) beden sepete eklenemedi. Bedeni bu sayfadan seçebilirsin.")
         default:
             // Not tried again: the product opens in the Zara app and the user picks the size.
             _ = await UIApplication.shared.open(request.url)
@@ -451,12 +455,13 @@ final class CartModel {
     /// Opted in ("Ödemeye kadar ilerle"): from the cart to Zara's sales contract, with only
     /// this item, sent to the address chosen in Settings. The contract is the user's own tap
     /// unless they turned that on too; the payment always is.
-    /// Anything unexpected ends in the Zara app's cart, as without the option.
+    /// Anything unexpected stops here, on the page where it happened, and says why.
     private func checkOut(color: String, size: String) async {
         status = .checkingOut
         openCart()
         var lastPath = ""
         var cartVisits = 0
+        var reason = ""
         let end = Date.now.addingTimeInterval(50)
         while Date.now < end {
             try? await Task.sleep(for: .milliseconds(400))
@@ -474,7 +479,8 @@ final class CartModel {
             if stage == "cart" { cartVisits += 1 }
             guard cartVisits <= 2 else { break }
             let result = (try? await webView.callAsyncJavaScript(
-                Self.checkoutScript, arguments: ["stage": stage, "color": color, "size": size, "addressId": ZaraAccount.addressId],
+                Self.checkoutScript, arguments: ["stage": stage, "color": color, "size": size, "addressId": ZaraAccount.addressId,
+                                                     "undoExtra": !canContinue],
                 in: nil, contentWorld: .defaultClient)) as? String
             CartLog.add("checkout: \(stage) \(result ?? "page changed")")
             guard status == .checkingOut else { return }
@@ -493,13 +499,25 @@ final class CartModel {
                 status = .paying
                 return
             }
-            guard result == "next" else { break }
+            guard result == "next" else { reason = result; break }
             lastPath = url.path
         }
         guard status == .checkingOut else { return }
-        CartLog.add("checkout: stopped at \(lastPath)")
-        status = .added(size)
-        await openCartInZaraApp()
+        CartLog.add("checkout: stopped at \(lastPath) \(reason)")
+        canContinue = true
+        let text = switch reason {
+        case "more-than-one": "Sepetinde bu üründen birden fazla var. Adedi 1'e indir, sonra \"Devam et\"e bas."
+        case "address-not-found", "address-not-changed", "no-saved-address": "Teslimat adresi seçilemedi. Ayarlar › Teslimat adresi'ni kontrol et."
+        case "payment-already-chosen": "Zara'da ödeme yöntemi zaten seçili. Buradan kendin devam et."
+        default: "Ödemeye ilerlenemedi. \"Devam et\" ile tekrar dene ya da bu sayfadan kendin ilerle."
+        }
+        status = .stopped(text)
+    }
+
+    /// The size is already in the cart: goes on to the payment without adding it again.
+    func continueCheckOut() async {
+        guard case .stopped = status, let size, let color = colorId else { return }
+        await checkOut(color: color, size: size)
     }
 
     /// Only for users who turned it on, and only on the shop's own summary page.
@@ -545,7 +563,13 @@ final class CartModel {
         return exact.length ? exact : same.filter(r => short(r.size) === short(size));
       };
       if (mine().length !== 1) return 'item-not-found';
-      if (mine()[0].quantity !== 1) return 'more-than-one';
+      // One was there already and this order added another: takes its own one back out.
+      if (mine()[0].quantity === 2 && undoExtra) {
+        const less = mine()[0].box.closest('.shop-cart-item').querySelector('.zds-quantity-selector [aria-label^="Bir birim çıkart"]');
+        less?.click();
+        if (less) await until(() => mine()[0]?.quantity === 1 && next(), 6000);
+      }
+      if (mine()[0]?.quantity !== 1) return 'more-than-one';
       // Everything else stays in the cart, only not in this order.
       for (let i = 0; i < 40; i++) {
         const name = mine()[0]?.box.name;
@@ -768,6 +792,19 @@ struct StoreCartView: View {
                     .controlSize(.small)
                     .frame(maxWidth: .infinity).padding(.bottom, 10).background(.bar)
                 }
+            }
+        case .stopped(let reason):
+            VStack(spacing: 0) {
+                note(reason, "exclamationmark.triangle", Palette.warning)
+                HStack {
+                    if model.canContinue {
+                        Button("Devam et") { Task { await model.continueCheckOut() } }.mainButton()
+                    }
+                    Button("Zara uygulamasında aç") { openURL(model.canContinue ? model.cartURL ?? model.request.url : model.request.url) }
+                        .buttonStyle(.bordered)
+                }
+                .controlSize(.small)
+                .frame(maxWidth: .infinity).padding(.bottom, 10).background(.bar)
             }
         default: EmptyView()
         }
