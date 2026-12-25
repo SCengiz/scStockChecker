@@ -24,6 +24,8 @@
 	<false/>
 	<key>KeychainGroup</key>
 	<string>$(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).scStockChecker.shared</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Kayıtlı kartını açmak ve Zara'nın ödeme sayfasına yazmak için.</string>
 	<key>PushEnabled</key>
 	<string>$(PUSH_ENABLED)</string>
 	<key>SupabaseAnonKey</key>

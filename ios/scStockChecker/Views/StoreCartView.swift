@@ -40,6 +40,7 @@ final class CartModel {
     var isLoading = true
     /// Zara's card form is on screen.
     var isPaymentPage = false
+    var cardNote: String?
     /// The Zara app took over; the page can close.
     var isDone = false
     @ObservationIgnored weak var webView: WKWebView?
@@ -303,6 +304,53 @@ final class CartModel {
         }
     }
 
+    /// Writes the saved card into Zara's payment page after Face ID. The security code and
+    /// "Ödemeyi onayla" are left to the user. Nothing is written on any other address.
+    func fillCard() async {
+        cardNote = nil
+        do {
+            guard isOnPaymentPage, let card = try await CardVault.open() else { return }
+            // Checked again: the page may have changed while Face ID was asking.
+            guard isOnPaymentPage, let webView else { return }
+            let result = (try? await webView.callAsyncJavaScript(Self.cardScript, arguments: [
+                "number": card.number, "expiry": card.expiry, "holder": card.holder,
+            ], in: nil, contentWorld: .defaultClient)) as? String
+            CartLog.add("card: \(result == "filled" ? "filled" : "not filled")")
+            cardNote = result == "filled" ? "Kart yazıldı. CVV'yi gir, tutarı kontrol et." : "Kart yazılamadı. \"Kredi/Banka kartı\"nı seçip tekrar dene ya da elle gir."
+        } catch {
+            cardNote = error.localizedDescription
+        }
+    }
+
+    private var isOnPaymentPage: Bool {
+        webView?.url?.scheme == "https" && webView?.url?.host() == "payments.zara.com" && webView?.hasOnlySecureContent == true
+    }
+
+    private static let cardScript = """
+    if (location.origin !== 'https://payments.zara.com' || window.top !== window) return 'wrong-page';
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const field = n => [...document.querySelectorAll(`input[name="${n}"]`)].find(e => e.getClientRects().length && !e.disabled);
+    if (!field('CARD_PAN')) {
+      document.querySelector('[data-qa-id="payment-method-item__option__credit_cards"], [data-qa-action="payment-method-item__option__credit_cards"]')?.click();
+      for (let i = 0; i < 20 && !field('CARD_PAN'); i++) await wait(200);
+      await wait(300);
+    }
+    const values = { CARD_PAN: number, CARD_MONTH: expiry, CARD_HOLDER: holder };
+    if (Object.keys(values).some(n => !field(n))) return 'no-form';
+    for (const [name, value] of Object.entries(values)) {
+      const input = field(name);
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      input.blur();
+      await wait(150);
+    }
+    field('CARD_CVV')?.focus();
+    const only = s => s.replace(/\\D/g, '');
+    return only(field('CARD_PAN')?.value ?? '') === only(number) && only(field('CARD_MONTH')?.value ?? '') === only(expiry) ? 'filled' : 'not-kept';
+    """
+
     private var colorId: String? {
         URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "v1" }?.value
     }
@@ -470,6 +518,8 @@ struct StoreCartView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var model: CartModel
+    @AppStorage(CardVault.savedKey) private var hasCard = false
+    @Environment(\.scenePhase) private var scenePhase
 
     init(request: CartRequest) { _model = State(initialValue: CartModel(request)) }
 
@@ -481,6 +531,8 @@ struct StoreCartView: View {
                 .overlay { if model.isLoading, !model.isCovered { ProgressView().controlSize(.large) } }
                 .overlay { if model.isCovered { cover } }
                 .animation(.default, value: model.isCovered)
+                // The filled card is not in the app switcher's picture of the screen.
+                .overlay { if model.isPaymentPage, scenePhase != .active { Color(.systemBackground).ignoresSafeArea() } }
                 .overlay { if model.status == .signedIn { signedIn } }
                 .sensoryFeedback(.success, trigger: model.status) { _, new in new == .signedIn }
                 .onChange(of: model.isDone) { _, done in if done { dismiss() } }
@@ -561,13 +613,20 @@ struct StoreCartView: View {
         case .paying:
             VStack(spacing: 0) {
                 note(model.isPaymentPage
-                     ? "Tutarı kontrol et, kartını gir. Siparişi sen \"Ödemeyi onayla\"ya basınca verirsin."
+                     ? model.cardNote ?? "Tutarı kontrol et, kartını gir. Siparişi sen \"Ödemeyi onayla\"ya basınca verirsin."
                      : "Ürünü, adresi ve tutarı kontrol et. Kabul ediyorsan sözleşmeyi onayla.", "creditcard", .primary)
                 if model.isPaymentPage {
-                    Button("Kart otomatik dolmuyorsa Safari'de aç", systemImage: "safari") {
-                        if let url = model.webView?.url { openURL(url) }
+                    HStack {
+                        if hasCard {
+                            Button("Kartımı doldur", systemImage: "faceid") { Task { await model.fillCard() } }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        Button("Safari'de aç", systemImage: "safari") {
+                            if let url = model.webView?.url { openURL(url) }
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .font(.footnote)
+                    .controlSize(.small)
                     .frame(maxWidth: .infinity).padding(.bottom, 10).background(.bar)
                 }
             }

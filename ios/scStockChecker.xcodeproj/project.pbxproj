@@ -28,10 +28,12 @@
 		8D7E8AFE0F12ACD938F0119F /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D46FCEF4595C74477D5F073F /* ShareViewController.swift */; };
 		8E3452336493E576335D240A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADEEE5AFF9C2B272525A5AE /* SettingsView.swift */; };
 		9125C99D668CA2ECF11A28FC /* Backend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98CB49685DF7C64ECBF778E4 /* Backend.swift */; };
+		948D755E8FC919ACDB5C53C0 /* CardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E90C05A90DA31FB33AE71DE /* CardView.swift */; };
 		99CE518346A0EBB4E93C82EF /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2E8DBF31291539078F0F150 /* Components.swift */; };
 		A6AF0A71FFCDEF4ECAC6F645 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A49474E061F448C615167AC0 /* HistoryView.swift */; };
 		AAEC7E2EB0D5B32C06E226F8 /* StockCheckerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 139A0DE16D0A511C5F736AF3 /* StockCheckerApp.swift */; };
 		B09DB30820615F90C167B0DE /* LogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C2E0151801DEC6E95CE92D8 /* LogView.swift */; };
+		B1EF4941C85BB8D43E4659F3 /* CardVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = F350C950B116499939544681 /* CardVault.swift */; };
 		B4C4D9073D206ED81F5C92BF /* PriceHistoryCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4819B94BE4CC2227B18E418B /* PriceHistoryCard.swift */; };
 		BD6E0484880CAB7D5DE6469A /* GuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69A526705817392601193087 /* GuideView.swift */; };
 		BDF0A2A4B48C8E9A6BAA051B /* TierViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10730B3AC15318AC2D04066D /* TierViews.swift */; };
@@ -74,6 +76,7 @@
 		10EDE01DA5284CE75C1C414B /* ItemsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemsView.swift; sourceTree = "<group>"; };
 		139A0DE16D0A511C5F736AF3 /* StockCheckerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockCheckerApp.swift; sourceTree = "<group>"; };
 		1AA6B58DBAE1E2D02E64B11B /* ZaraAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZaraAccount.swift; sourceTree = "<group>"; };
+		1E90C05A90DA31FB33AE71DE /* CardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardView.swift; sourceTree = "<group>"; };
 		2C0D5C3D055775C1C26B7064 /* ItemDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemDetailView.swift; sourceTree = "<group>"; };
 		3A1C1D9CC6E6EF99D0059AFA /* TrackingHero.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingHero.swift; sourceTree = "<group>"; };
 		4819B94BE4CC2227B18E418B /* PriceHistoryCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PriceHistoryCard.swift; sourceTree = "<group>"; };
@@ -103,6 +106,7 @@
 		EACBDE1BBBBC3BDD579613C3 /* ChangePasswordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangePasswordView.swift; sourceTree = "<group>"; };
 		EEB8A5B0A8067DCF688FAC75 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		F073B11B81DE9108FED019AB /* AddLinkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddLinkView.swift; sourceTree = "<group>"; };
+		F350C950B116499939544681 /* CardVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardVault.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -137,6 +141,7 @@
 		1D12564A3D5DEC11BC8D76D6 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				F350C950B116499939544681 /* CardVault.swift */,
 				139A0DE16D0A511C5F736AF3 /* StockCheckerApp.swift */,
 				1AA6B58DBAE1E2D02E64B11B /* ZaraAccount.swift */,
 			);
@@ -197,6 +202,7 @@
 			isa = PBXGroup;
 			children = (
 				F073B11B81DE9108FED019AB /* AddLinkView.swift */,
+				1E90C05A90DA31FB33AE71DE /* CardView.swift */,
 				EACBDE1BBBBC3BDD579613C3 /* ChangePasswordView.swift */,
 				B2E8DBF31291539078F0F150 /* Components.swift */,
 				69A526705817392601193087 /* GuideView.swift */,
@@ -334,6 +340,8 @@
 			files = (
 				2402BD4E8F68E06C4C5A4C14 /* AddLinkView.swift in Sources */,
 				789569BBF5EF626609A2138F /* Backend.swift in Sources */,
+				B1EF4941C85BB8D43E4659F3 /* CardVault.swift in Sources */,
+				948D755E8FC919ACDB5C53C0 /* CardView.swift in Sources */,
 				3ACEA5852C2A2D812F96CED8 /* ChangePasswordView.swift in Sources */,
 				99CE518346A0EBB4E93C82EF /* Components.swift in Sources */,
 				BD6E0484880CAB7D5DE6469A /* GuideView.swift in Sources */,
@@ -445,7 +453,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				INFOPLIST_FILE = ShareExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -453,7 +461,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.19;
+				MARKETING_VERSION = 1.0.20;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).scStockChecker.share";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -469,14 +477,14 @@
 				CODE_SIGN_ENTITLEMENTS = "$(APP_ENTITLEMENTS)";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				INFOPLIST_FILE = scStockChecker/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.19;
+				MARKETING_VERSION = 1.0.20;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).scStockChecker";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -556,14 +564,14 @@
 				CODE_SIGN_ENTITLEMENTS = "$(APP_ENTITLEMENTS)";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				INFOPLIST_FILE = scStockChecker/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.19;
+				MARKETING_VERSION = 1.0.20;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).scStockChecker";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -576,7 +584,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				INFOPLIST_FILE = ShareExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -584,7 +592,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.19;
+				MARKETING_VERSION = 1.0.20;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).scStockChecker.share";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
