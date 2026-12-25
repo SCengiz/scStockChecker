@@ -733,7 +733,7 @@ struct StoreCartView: View {
                 if model.isPaymentPage {
                     HStack {
                         if hasCard {
-                            Button(model.cardNote == nil ? "Kartımı doldur" : "Tekrar doldur", systemImage: "faceid") { Task { await model.fillCard() } }
+                            Button(model.cardNote == nil ? "Kartımı doldur" : "Tekrar doldur", systemImage: "creditcard") { Task { await model.fillCard() } }
                                 .mainButton()
                         }
                         Button("Safari'de aç", systemImage: "safari") {

@@ -14,12 +14,12 @@ struct CardView: View {
                         Image(systemName: "checkmark.shield.fill").font(.system(size: 34)).foregroundStyle(Palette.inStock)
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Kartın kayıtlı").font(.headline)
-                            Text("Face ID ile korunuyor").font(.subheadline).foregroundStyle(.secondary)
+                            Text("Sadece bu iPhone'da duruyor").font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                     .padding(.vertical, 6)
                 } footer: {
-                    Text("Zara'nın ödeme sayfası açılınca Face ID ile yazılır. CVV'yi kaydetmediysen onu sen girersin. \"Ödemeyi onayla\"ya her zaman sen basarsın.")
+                    Text("Zara'nın ödeme sayfası açılınca kendiliğinden yazılır. CVV'yi kaydetmediysen onu sen girersin. \"Ödemeyi onayla\"ya her zaman sen basarsın.")
                 }
                 Section {
                     Button("Kartı değiştir") { isEditing = true }
@@ -95,7 +95,7 @@ private struct CardForm: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if let error { Label(error, systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.soldOut) }
                     if isExpired { Label("Bu tarih geçmiş.", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.soldOut) }
-                    Label("Sadece bu iPhone'da, Face ID ile korunur.", systemImage: "lock.fill")
+                    Label("Sadece bu iPhone'da saklanır, sunucuya gönderilmez.", systemImage: "lock.fill")
                     Text("CVV'yi boş bırakırsan ödeme sırasında sen yazarsın. Bu daha güvenlidir.")
                 }
             }

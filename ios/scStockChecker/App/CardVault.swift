@@ -3,42 +3,42 @@ import LocalAuthentication
 import Security
 
 /// The user's card for Zara's payment page. It lives only in this iPhone's Keychain:
-/// opened by Face ID / Touch ID alone (not the passcode), never synced, backed up, logged
-/// or sent to our server. Enrolling another face or finger makes it unreadable.
+/// readable only while the phone is unlocked, never synced, backed up, logged or sent to
+/// our server. The user chose to have no Face ID question before it is used.
 /// The security code (CVV) is optional: only there when the user chose to save it too.
 enum CardVault {
     struct Card: Codable { let number: String; let expiry: String; let holder: String; var cvv: String? }
 
     enum Failure: LocalizedError {
-        case noBiometrics, notSaved, unreadable
+        case notSaved, unreadable
         var errorDescription: String? {
             switch self {
-            case .noBiometrics: "Kart kaydetmek için iPhone'da Face ID ya da Touch ID açık olmalı."
-            case .notSaved: "Kart kaydedilemedi, tekrar dene."
-            case .unreadable: "Kart açılamadı. Face ID ayarın değiştiyse kartı yeniden kaydet."
+            case .notSaved: "Kart kaydedilemedi. iPhone'unda ekran kilidi şifresi olmalı."
+            case .unreadable: "Kart açılamadı. Ayarlar › Kartım'dan yeniden kaydet."
             }
         }
     }
 
     /// Only whether a card is saved; nothing about the card itself is kept outside the Keychain.
     static let savedKey = "zaraCardSaved"
+    /// Unset for a card saved while Face ID was still asked: opened with it once, then saved anew.
+    private static let withoutFaceIDKey = "zaraCardWithoutFaceID"
     private static var query: [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: "zara-card", kSecAttrAccount: "card"]
     }
 
     static func save(_ card: Card) throws {
-        guard LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil),
-              let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
-        else { throw Failure.noBiometrics }
+        let data = try JSONEncoder().encode(card)
         delete()
         var q = query
-        q[kSecAttrAccessControl] = access
-        q[kSecValueData] = try JSONEncoder().encode(card)
+        q[kSecAttrAccessible] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
+        q[kSecValueData] = data
         guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else { throw Failure.notSaved }
         UserDefaults.standard.set(true, forKey: savedKey)
+        UserDefaults.standard.set(true, forKey: withoutFaceIDKey)
     }
 
-    /// Asks for Face ID every time. Nil when the user cancels.
+    /// Nil when the user cancels the one Face ID question an older card still asks.
     static func open() async throws -> Card? {
         let context = LAContext()
         context.localizedReason = "Kartını Zara'nın ödeme sayfasına yazmak için"
@@ -48,7 +48,7 @@ enum CardVault {
         q[kSecUseAuthenticationContext] = context
         let request = q as CFDictionary
         // The Keychain waits for the face, so not on the main thread.
-        return try await Task.detached {
+        let card: Card? = try await Task.detached {
             var out: CFTypeRef?
             switch SecItemCopyMatching(request, &out) {
             case errSecSuccess:
@@ -58,6 +58,8 @@ enum CardVault {
             default: throw Failure.unreadable
             }
         }.value
+        if let card, !UserDefaults.standard.bool(forKey: withoutFaceIDKey) { try? save(card) }
+        return card
     }
 
     static func delete() {
