@@ -2,8 +2,55 @@ import SwiftUI
 
 /// "Kartım": saves the card behind Face ID. What was typed is never shown again.
 struct CardView: View {
-    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(CardVault.savedKey) private var isSaved = false
+    @State private var isEditing = false
+    @State private var confirmsRemoval = false
+
+    var body: some View {
+        Form {
+            if isSaved {
+                Section {
+                    HStack(spacing: 14) {
+                        Image(systemName: "checkmark.shield.fill").font(.system(size: 34)).foregroundStyle(Palette.inStock)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Kartın kayıtlı").font(.headline)
+                            Text("Face ID ile korunuyor").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                } footer: {
+                    Text("Zara'nın ödeme sayfasında \"Kartımı doldur\"a basınca yazılır. CVV'yi her seferinde sen girersin.")
+                }
+                Section {
+                    Button("Kartı değiştir") { isEditing = true }
+                    Button("Kartı sil", role: .destructive) { confirmsRemoval = true }
+                }
+            } else {
+                Section {
+                    VStack(spacing: 12) {
+                        Image(systemName: "creditcard.and.123").font(.system(size: 40)).foregroundStyle(Palette.priority)
+                        Text("Kartını ekle").font(.title3.bold())
+                        Text("Zara'da öderken kart numaranı elle yazmazsın. Limiti düşük bir sanal kart kullan.")
+                            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Button("Kart ekle") { isEditing = true }.buttonStyle(.borderedProminent).controlSize(.large)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 14)
+                }
+            }
+        }
+        .navigationTitle("Kartım")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $isEditing) { CardForm(isChange: isSaved) }
+        .confirmationDialog("Kart silinsin mi?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
+            Button("Kartı sil", role: .destructive) { CardVault.delete() }
+        }
+    }
+}
+
+private struct CardForm: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
+    let isChange: Bool
     @State private var number = ""
     @State private var expiry = ""
     @State private var holder = ""
@@ -15,16 +62,8 @@ struct CardView: View {
     }
 
     var body: some View {
+        NavigationStack {
         Form {
-            if isSaved {
-                Section {
-                    Label("Kart kayıtlı", systemImage: "checkmark.shield.fill")
-                        .font(.body.weight(.semibold)).foregroundStyle(Palette.inStock)
-                    Button("Kartı sil", systemImage: "trash", role: .destructive) { CardVault.delete() }
-                } footer: {
-                    Text("Kart bilgileri burada bir daha gösterilmez. Zara'nın ödeme sayfasında \"Kartımı doldur\"a basınca Face ID ile yazılır.")
-                }
-            }
             Section {
                 HStack {
                     // Secure fields also keep third-party keyboards and screen recordings out.
@@ -39,18 +78,20 @@ struct CardView: View {
                     .onChange(of: expiry) { old, new in expiry = Self.formatted(new, was: old) }
                 TextField("Kart sahibi", text: $holder)
                     .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                Button(isSaved ? "Kartı değiştir" : "Kartı kaydet") { save() }.disabled(!canSave)
-            } header: {
-                FormHeader(isSaved ? "Kartı değiştir" : "Kart ekle")
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     if let error { Label(error, systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.soldOut) }
-                    Text("Limiti düşük bir sanal kart kullan. Kart sadece bu iPhone'un Anahtar Zinciri'nde durur, yalnızca Face ID ile açılır; sunucuya ve yedeklere gitmez. CVV kaydedilmez, ödeme sırasında sen yazarsın.")
+                    Label("Sadece bu iPhone'da, Face ID ile korunur. CVV kaydedilmez.", systemImage: "lock.fill")
                 }
             }
         }
-        .navigationTitle("Kartım")
+        .navigationTitle(isChange ? "Kartı değiştir" : "Kart ekle")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Vazgeç") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button("Kaydet") { save() }.disabled(!canSave) }
+        }
+        }
         // Not in the app switcher's picture of the screen.
         .overlay { if scenePhase != .active { Color(.systemBackground).ignoresSafeArea() } }
         .onDisappear(perform: clear)
@@ -60,7 +101,7 @@ struct CardView: View {
         do {
             try CardVault.save(.init(number: digits, expiry: expiry, holder: holder.trimmingCharacters(in: .whitespaces)))
             clear()
-            error = nil
+            dismiss()
         } catch {
             self.error = error.localizedDescription
         }

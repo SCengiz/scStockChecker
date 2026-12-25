@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// "Ayarlar" tab: tracking on/off, notifications (iPhone push), sizes, quiet hours, appearance, check frequency.
+/// "Ayarlar" tab: a short list of topics with their current state; each opens its own page.
 struct SettingsView: View {
     @Environment(Store.self) private var store
-    @Environment(\.openURL) private var openURL
-    @State private var message: String?
-    @State private var isTesting = false
+    @State private var showGuide = false
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
+    @AppStorage(ZaraAccount.signedInKey) private var isSignedIn = false
+    @AppStorage(ZaraAccount.checkoutKey) private var goesToCheckout = false
+    @AppStorage(CardVault.savedKey) private var hasCard = false
 
-
+    private var pushOn: Bool { Push.shared.isOn }
 
     var body: some View {
         NavigationStack {
@@ -18,8 +19,8 @@ struct SettingsView: View {
                         eyebrow: "Uygulama",
                         title: "Ayarlar",
                         status: store.isPaused ? "Takip kapalı"
-                            : anyChannel ? "Takip açık · bildirimler bağlı" : "Takip açık · bildirim kurulmadı",
-                        statusColor: store.isPaused ? .gray : anyChannel ? Palette.inStock : Palette.warning,
+                            : pushOn ? "Takip açık · bildirimler bağlı" : "Takip açık · bildirim kurulmadı",
+                        statusColor: store.isPaused ? .gray : pushOn ? Palette.inStock : Palette.warning,
                         statusAnimated: !store.isPaused
                     ) {
                         EmptyView()
@@ -39,130 +40,174 @@ struct SettingsView: View {
                         get: { !store.isPaused },
                         set: { on in Task { try? await store.setPaused(!on) } }
                     )) {
-                        Label("Stok takibi", systemImage: store.isPaused ? "pause.circle" : "dot.radiowaves.left.and.right")
+                        SettingsLabel("Stok takibi", icon: "dot.radiowaves.left.and.right", color: store.isPaused ? .gray : .green)
                     }
                     .tint(Palette.inStock)
                 } footer: {
-                    Text(store.isPaused
-                         ? "Takibin kapalı: ürünlerin kontrol edilmiyor ve stok bildirimi gelmiyor. Diğer kullanıcıların takibi bundan etkilenmez."
-                         : "Kapatınca sadece senin ürünlerinin kontrolü durur, diğer kullanıcılarınki devam eder. Tek bir ürünü durdurmak için ürün detayındaki \"Takip et\" anahtarını veya ürüne basılı tutunca açılan menüyü kullan.")
+                    Text(store.isPaused ? "Kapalı: ürünlerin kontrol edilmiyor, bildirim gelmiyor." : "Açık: ürünlerin düzenli olarak kontrol ediliyor.")
                 }
 
-                notifications
+                Section(header: FormHeader("Takip")) {
+                    NavigationLink { NotificationSettingsView() } label: {
+                        SettingsLabel("Bildirimler", icon: "bell.badge.fill", color: .red,
+                                      value: pushOn ? "Açık" : "Kapalı", needsAttention: !pushOn)
+                    }
+                    NavigationLink { MySizesView() } label: {
+                        SettingsLabel("Bedenlerim", icon: "ruler.fill", color: .orange, value: sizes)
+                    }
+                    NavigationLink { QuietHoursView() } label: {
+                        SettingsLabel("Sessiz saatler", icon: "moon.fill", color: .indigo, value: quiet)
+                    }
+                    NavigationLink { FrequencySettingsView() } label: {
+                        SettingsLabel("Kontrol sıklığı", icon: "timer", color: .blue)
+                    }
+                }
 
-                MySizesSection()
+                Section(header: FormHeader("Zara alışverişi")) {
+                    NavigationLink { ZaraAccountView() } label: {
+                        SettingsLabel("Zara hesabı", icon: "person.fill", color: .black,
+                                      value: isSignedIn ? "Bağlı" : "Bağlı değil", needsAttention: !isSignedIn)
+                    }
+                    NavigationLink { CheckoutSettingsView() } label: {
+                        SettingsLabel("Stok gelince", icon: "bag.fill", color: .pink, value: goesToCheckout ? "Ödemeye ilerle" : "Sepete ekle")
+                    }
+                    NavigationLink { CardView() } label: {
+                        SettingsLabel("Kartım", icon: "creditcard.fill", color: .teal, value: hasCard ? "Kayıtlı" : "Yok")
+                    }
+                }
 
-                QuietHoursSection()
-
-                Section(header: FormHeader("Görünüm")) {
+                Section(header: FormHeader("Uygulama")) {
                     Picker(selection: $theme) {
                         ForEach(AppTheme.allCases) { Text($0.label).tag($0) }
                     } label: {
-                        Label("Tema", systemImage: "circle.lefthalf.filled")
+                        SettingsLabel("Tema", icon: "circle.lefthalf.filled", color: .gray)
                     }
                     .pickerStyle(.menu)
-                }
-
-                Section {
-                    LoadGauge()
-                    ForEach(store.tiers) { tier in
-                        let row = TierRow(tier: tier, count: store.items.filter { store.tier(of: $0)?.id == tier.id }.count)
-                        if store.isAdmin {
-                            NavigationLink { TierEditView(tier: tier) } label: { row }
-                                .deleteDisabled(tier.isBuiltIn)
-                        } else {
-                            row.deleteDisabled(true)
-                        }
+                    NavigationLink { ChangePasswordView() } label: {
+                        SettingsLabel("Şifre değiştir", icon: "key.fill", color: .gray)
                     }
-                    .onDelete { offsets in
-                        for tier in offsets.map({ store.tiers[$0] }) where !tier.isBuiltIn {
-                            Task { try? await store.deleteTier(tier) }
-                        }
+                    Button { showGuide = true } label: {
+                        SettingsLabel("Nasıl kullanılır", icon: "questionmark", color: .gray)
                     }
-                    if store.isAdmin {
-                        NavigationLink {
-                            TierEditView(tier: nil)
-                        } label: {
-                            Label("Sıklık grubu ekle", systemImage: "plus.circle")
-                        }
-                    }
-                } header: {
-                    FormHeader("Kontrol sıklığı")
-                } footer: {
-                    Text("Her ürün bir gruba bağlıdır (varsayılan Normal); ürün detayından, ürüne basılı tutarak veya liste menüsünden (⋯) tüm liste için değiştirebilirsiniz. \"Otomatik öncelik\" açık ürünler; istenen beden yakında olduğunda, son 1 saatte tükendiğinde ya da genelde geldiği saatte Öncelikli hızda kontrol edilir. Silinen gruptaki ürünler Normal'e döner.")
-                }
-
-                Section {
-                    LabeledContent("Sürüm", value: [
-                        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-",
-                        (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).map { "(\($0))" } ?? "",
-                    ].joined(separator: " "))
-                } header: {
-                    FormHeader("Uygulama")
+                    .tint(.primary)
+                    SettingsLabel("Sürüm", icon: "info", color: .gray, value: version)
                 }
             }
             .contentMargins(.top, 4, for: .scrollContent)
             .heroPage()
-            .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {}
+            .sheet(isPresented: $showGuide) { GuideView() }
+            .task { await Push.shared.refreshStatus() }
         }
     }
 
-    private var push: Push { Push.shared }
-    private var pushOn: Bool { Push.isEnabled && (push.status == .authorized || push.status == .provisional) }
-    private var anyChannel: Bool { pushOn }
+    private var sizes: String {
+        let all = [store.profile?.sizeLetter, store.profile?.sizeNumber, store.profile?.sizeShoe].compactMap { $0 }.filter { !$0.isEmpty }
+        return all.isEmpty ? "Seçilmedi" : all.joined(separator: " · ")
+    }
 
-    private var notifications: some View {
-        Section {
-            if !Push.isEnabled {
-                Label("Bu derlemede iPhone bildirimleri kapalı. Ücretli Apple Developer hesabıyla Local.xcconfig'de PUSH_ENABLED = YES yapıp yeniden derleyin.",
-                      systemImage: "bell.slash")
-                    .font(.footnote).foregroundStyle(.secondary)
-            } else {
-                HStack {
-                    Label("iPhone bildirimleri", systemImage: "iphone.radiowaves.left.and.right")
-                    Spacer()
-                    Pill(text: pushOn ? "Açık" : push.status == .denied ? "Kapalı" : "İzin yok",
-                         systemImage: pushOn ? "checkmark" : "xmark",
-                         color: pushOn ? Palette.inStock : Palette.warning)
-                }
-                if push.status == .denied {
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                    } label: { Label("iPhone Ayarlar'ında izin ver", systemImage: "gear") }
-                } else if !pushOn {
-                    Button { Task { await push.start() } } label: {
-                        Label("Bildirimlere izin ver", systemImage: "bell.badge")
+    private var quiet: String {
+        guard let p = store.profile, p.quietEnabled else { return "Kapalı" }
+        return String(format: "%02d:00–%02d:00", p.quietStart, p.quietEnd)
+    }
+
+    private var version: String {
+        [Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-",
+         (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).map { "(\($0))" } ?? ""].joined(separator: " ")
+    }
+}
+
+/// One settings row: coloured icon, name and the current value.
+struct SettingsLabel: View {
+    let title: String
+    let icon: String
+    let color: Color
+    var value: String?
+    var needsAttention = false
+
+    init(_ title: String, icon: String, color: Color, value: String? = nil, needsAttention: Bool = false) {
+        self.title = title
+        self.icon = icon
+        self.color = color
+        self.value = value
+        self.needsAttention = needsAttention
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(color.gradient, in: .rect(cornerRadius: 7))
+                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(0.15)) }
+                .accessibilityHidden(true)
+            Text(title).foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            if let value {
+                Text(value)
+                    .font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(needsAttention ? Palette.warning : .secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct NotificationSettingsView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
+    @State private var message: String?
+    @State private var isTesting = false
+
+    private var push: Push { Push.shared }
+    private var pushOn: Bool { push.isOn }
+
+    var body: some View {
+        Form {
+            Section {
+                if !Push.isEnabled {
+                    Label("Bu derlemede iPhone bildirimleri kapalı. Ücretli Apple Developer hesabıyla Local.xcconfig'de PUSH_ENABLED = YES yapıp yeniden derle.",
+                          systemImage: "bell.slash")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    HStack {
+                        Text("iPhone bildirimleri")
+                        Spacer()
+                        Pill(text: pushOn ? "Açık" : push.status == .denied ? "Kapalı" : "İzin yok",
+                             systemImage: pushOn ? "checkmark" : "xmark",
+                             color: pushOn ? Palette.inStock : Palette.warning)
+                    }
+                    if push.status == .denied {
+                        Button("iPhone Ayarları'nda izin ver") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                        }
+                    } else if !pushOn {
+                        Button("Bildirimlere izin ver") { Task { await push.start() } }
                     }
                 }
+            } footer: {
+                Text("Bedenin stoğa girince haber verir. Odak modundayken de gelir.")
             }
-            NavigationLink { ZaraAccountView() } label: {
-                HStack {
-                    Label("Zara hesabı", systemImage: "bag")
-                    Spacer()
-                    ZaraStatusPill()
+            Section {
+                Button { Task { await sendTest() } } label: {
+                    HStack {
+                        Text("Test bildirimi gönder")
+                        if isTesting { Spacer(); ProgressView() }
+                    }
                 }
+                .disabled(isTesting)
+            } footer: {
+                Text("Dikkat: Test bildirimine dokununca listendeki gerçek bir ürün Zara sepetine eklenebilir.")
             }
-            Button {
-                Task { await sendTest() }
-            } label: {
-                HStack {
-                    Label("Test bildirimi gönder", systemImage: "paperplane.fill")
-                        .font(.body.weight(.semibold))
-                    if isTesting { Spacer(); ProgressView() }
-                }
-            }
-            .disabled(isTesting)
-        } header: {
-            FormHeader("Bildirimler")
-        } footer: {
-            Text("Bedenin stoğa girince iPhone'una bildirim gelir. Stok bildirimleri \"zamana duyarlı\" gönderilir, Odak modundayken de gelir. Zara'da sadece senin seçtiğin tek beden geldiyse bildirime basınca o beden sepete eklenir ve Zara uygulaması açılır. Beden seçmediysen ya da birden fazla beden geldiyse ürün sayfası açılır. Test bildirimi de gerçek bir ürünü sepete ekleyebilir.")
         }
+        .navigationTitle("Bildirimler")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {}
         .task { await push.refreshStatus() }
     }
 
     private func sendTest() async {
         guard pushOn else {
-            message = Push.isEnabled ? "Önce \"Bildirimlere izin ver\"e dokunun." : "Bu derlemede iPhone bildirimleri kapalı."
+            message = Push.isEnabled ? "Önce \"Bildirimlere izin ver\"e dokun." : "Bu derlemede iPhone bildirimleri kapalı."
             return
         }
         isTesting = true
@@ -172,15 +217,107 @@ struct SettingsView: View {
             if r.sent {
                 message = "Test bildirimi gönderildi; birkaç saniye içinde gelmeli."
             } else if r.devices == 0 {
-                message = "Bu iPhone sunucuya henüz kaydolmadı. Uygulamayı kapatıp açın, sonra tekrar deneyin."
+                message = "Bu iPhone sunucuya henüz kaydolmadı. Uygulamayı kapatıp aç, sonra tekrar dene."
             } else if !r.push {
                 message = "Sunucuda Apple bildirim anahtarı henüz kurulmadı."
             } else {
-                message = "Apple bildirimi kabul etmedi; birazdan tekrar deneyin."
+                message = "Apple bildirimi kabul etmedi; birazdan tekrar dene."
             }
         } catch {
             message = "Gönderilemedi: \(error.localizedDescription)"
         }
+    }
+}
+
+struct MySizesView: View {
+    var body: some View {
+        Form { MySizesSection() }
+            .navigationTitle("Bedenlerim").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct QuietHoursView: View {
+    var body: some View {
+        Form { QuietHoursSection() }
+            .navigationTitle("Sessiz saatler").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct FrequencySettingsView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        Form {
+            Section { LoadGauge() }
+            Section {
+                ForEach(store.tiers) { tier in
+                    let row = TierRow(tier: tier, count: store.items.filter { store.tier(of: $0)?.id == tier.id }.count)
+                    if store.isAdmin {
+                        NavigationLink { TierEditView(tier: tier) } label: { row }
+                            .deleteDisabled(tier.isBuiltIn)
+                    } else {
+                        row.deleteDisabled(true)
+                    }
+                }
+                .onDelete { offsets in
+                    for tier in offsets.map({ store.tiers[$0] }) where !tier.isBuiltIn {
+                        Task { try? await store.deleteTier(tier) }
+                    }
+                }
+                if store.isAdmin {
+                    NavigationLink { TierEditView(tier: nil) } label: { Label("Grup ekle", systemImage: "plus.circle") }
+                }
+            } header: {
+                FormHeader("Gruplar")
+            } footer: {
+                Text("Her ürün bir gruptadır, başlangıçta Normal. Grubunu ürünün sayfasından değiştirebilirsin. \"Otomatik öncelik\" açık ürünler, bedenin gelme ihtimali artınca kendiliğinden daha sık kontrol edilir.")
+            }
+        }
+        .navigationTitle("Kontrol sıklığı")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// What a restock of a picked size does in Zara: stop at the cart, or go on to the payment.
+struct CheckoutSettingsView: View {
+    @AppStorage(ZaraAccount.checkoutKey) private var goesToCheckout = false
+
+    var body: some View {
+        Form {
+            Section {
+                choice("Sepete ekle", "Beden sepete eklenir, Zara uygulaması sepetle açılır.", selected: !goesToCheckout) { goesToCheckout = false }
+                choice("Ödemeye ilerle", "Sepete eklenir; kayıtlı adresinle sözleşme ekranına kadar ilerler.", selected: goesToCheckout) { goesToCheckout = true }
+            } header: {
+                FormHeader("Bildirime basınca")
+            } footer: {
+                Text("Seçtiğin tek beden geldiyse geçerlidir. Beden seçmediysen ya da birden fazla beden geldiyse ürün sayfası açılır.")
+            }
+            Section(header: FormHeader("Ödemeye ilerlerken")) {
+                Label("Uygulama \"Devam et\"e basar. Bu, Zara'nın Satın Alma Koşulları'nı senin adına kabul etmek sayılır.", systemImage: "doc.text")
+                Label("Sözleşmeyi ve ödemeyi her zaman sen onaylarsın.", systemImage: "hand.tap")
+                Label("Bir adım takılırsa Zara'da sepetin açılır.", systemImage: "arrow.uturn.backward")
+            }
+            .font(.footnote).foregroundStyle(.secondary)
+        }
+        .navigationTitle("Stok gelince")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func choice(_ title: String, _ detail: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.body.weight(.medium)).foregroundStyle(.primary)
+                    Text(detail).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3).foregroundStyle(selected ? Palette.inStock : .secondary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

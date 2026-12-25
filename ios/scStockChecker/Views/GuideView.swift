@@ -24,7 +24,7 @@ struct GuideView: View {
         Step(icon: "list.bullet.rectangle.portrait", color: .blue, title: "Listeler",
              text: "Favori listeleri kendiliğinden güncellenir; yeni ürünlerde YENİ rozeti çıkar. ⋯ menüsünden \"Şimdi güncelle\" ve \"Bedenlerimi uygula\"."),
         Step(icon: "tshirt.fill", color: .teal, title: "Bedenlerim",
-             text: "Ayarlar'a bedenlerini bir kez yaz; yeni eklenen ürünlerde bedenin otomatik seçilsin."),
+             text: "Ayarlar › Bedenlerim'e bedenlerini bir kez yaz; yeni eklenen ürünlerde bedenin otomatik seçilsin."),
         Step(icon: "moon.zzz.fill", color: .indigo, title: "Sessiz saatler",
              text: "Gece gibi seçtiğin saatlerde hiç kontrol yapılmaz, bildirim gelmez. Bitişte kaldığı yerden devam eder."),
         Step(icon: "chart.bar.xaxis", color: .mint, title: "Log ve İstatistik",

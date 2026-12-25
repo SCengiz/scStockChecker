@@ -23,19 +23,18 @@ struct MySizesSection: View {
             Button {
                 Task {
                     let n = (try? await store.applyMySizes(to: store.tracking.filter { $0.wantedSizes.isEmpty })) ?? 0
-                    message = n == 0 ? "Bedeni seçilmemiş ve bedenlerinize uyan ürün yok." : "\(n) ürüne bedenleriniz seçildi."
+                    message = n == 0 ? "Bedeni seçilmemiş ve bedenlerine uyan ürün yok." : "\(n) ürüne bedenlerin seçildi."
                 }
             } label: {
                 Label("Bedeni seçilmemiş ürünlere uygula", systemImage: "checkmark.circle")
             }
             .disabled(store.profile?.mySizes.isEmpty ?? true)
-        } header: {
-            FormHeader("Bedenlerim")
         } footer: {
-            Text(message ?? "Otomatik seçim açıksa listeye yeni eklenen ve yeni eklediğiniz ürünlerde bu bedenler seçilir. Kapalıysa ürün detayında \"Bedenlerimi seç\" ya da liste menüsünde \"Bedenlerimi uygula\" ile elle seçersiniz. Ayakkabılar tek numaralı beden dizisinden tanınır.")
+            Text(message ?? "Otomatik seçim açıkken yeni eklediğin ürünlerde bu bedenler kendiliğinden seçilir.")
         }
         .onAppear(perform: load)
         .onChange(of: store.profile?.sizeLetter) { load() }
+        .onDisappear(perform: saveSizes)
     }
 
     private func sizeField(_ title: String, placeholder: String, text: Binding<String>, icon: String) -> some View {
@@ -111,8 +110,6 @@ struct QuietHoursSection: View {
                     Label("Bitiş", systemImage: "sunrise")
                 }
             }
-        } header: {
-            FormHeader("Sessiz saatler")
         } footer: {
             Text(footer)
         }
@@ -120,10 +117,10 @@ struct QuietHoursSection: View {
 
     private var footer: String {
         guard let p = store.profile, p.quietEnabled else {
-            return "Açınca seçtiğiniz saatlerde ürünleriniz hiç kontrol edilmez: mağazalara istek gitmez, bildirim gelmez. Bitişte kaldığı yerden devam eder."
+            return "Seçtiğin saatlerde ürünlerin kontrol edilmez ve bildirim gelmez."
         }
         let range = String(format: "%02d:00–%02d:00", p.quietStart, p.quietEnd)
-        return p.isQuiet() ? "Şu an sessiz saatlerdesiniz (\(range)); kontroller bitişte başlayacak." : "Her gün \(range) arası (Türkiye saati) ürünleriniz kontrol edilmez."
+        return p.isQuiet() ? "Şu an sessiz saatlerdesin (\(range)). Kontroller bitişte başlayacak." : "Her gün \(range) arası (Türkiye saati) ürünlerin kontrol edilmez."
     }
 
     private func binding<T>(_ path: WritableKeyPath<Profile, T>, default value: T) -> Binding<T> {

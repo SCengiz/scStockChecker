@@ -14,6 +14,8 @@ final class Push {
     }
 
     private(set) var status: UNAuthorizationStatus = .notDetermined
+    /// Allowed on this iPhone and built in.
+    var isOn: Bool { Self.isEnabled && (status == .authorized || status == .provisional) }
     private(set) var token: String?
     /// Product link from a tapped notification, opened by the main view.
     var pendingURL: URL?
