@@ -339,7 +339,7 @@ final class CartModel {
         }
     }
 
-    /// The payment page came up: the saved card is written after Face ID; without one the
+    /// The payment page came up: the saved card is written; without one the
     /// empty card form is opened. Once per order, the button is there for another try.
     private func prepareCard() async {
         guard !hasPreparedCard else { return }
@@ -352,13 +352,13 @@ final class CartModel {
         }
     }
 
-    /// Writes the saved card into Zara's payment page after Face ID, with the security code
+    /// Writes the saved card into Zara's payment page, with the security code
     /// only if it was saved. "Ödemeyi onayla" is always left to the user. Nothing is written on any other address.
     func fillCard() async {
         cardNote = nil
         do {
             guard isOnPaymentPage, let card = try await CardVault.open() else { return }
-            // Checked again: the page may have changed while Face ID was asking.
+            // Checked again: the page may have changed meanwhile.
             guard isOnPaymentPage, let webView else { return }
             let result = (try? await webView.callAsyncJavaScript(Self.cardScript, arguments: [
                 "number": card.number, "expiry": card.expiry, "holder": card.holder, "cvv": card.cvv ?? "",

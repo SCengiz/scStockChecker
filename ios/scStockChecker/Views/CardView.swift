@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Kartım": saves the card behind Face ID. What was typed is never shown again.
+/// "Kartım": saves the card on this iPhone. What was typed is never shown again.
 struct CardView: View {
     @AppStorage(CardVault.savedKey) private var isSaved = false
     @State private var isEditing = false
@@ -89,7 +89,7 @@ private struct CardForm: View {
                     ForEach(Self.years, id: \.self) { Text(String($0)).tag($0) }
                 }
                 TextField("Kart sahibi", text: $holder)
-                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .textInputAutocapitalization(.words).autocorrectionDisabled()
                 SecureField("CVV (isteğe bağlı)", text: $cvv).keyboardType(.numberPad)
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
