@@ -119,7 +119,7 @@ struct ZaraAccountView: View {
         // Without a usable saved account only the user can sign in.
         guard ZaraAccount.canSignIn || isSignedIn else { return openPage() }
         isChecking = isSignedIn && !justSaved
-        signIn = CartModel(CartRequest(url: ZaraAccount.logon))
+        signIn = CartModel(CartRequest(url: isSignedIn ? ZaraAccount.sessionPage : ZaraAccount.logon))
         signIn?.status = .signingIn
     }
 

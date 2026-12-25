@@ -67,9 +67,9 @@ struct AddressView: View {
         .contentShape(.rect)
     }
 
-    private func start() {
+    private func start(at page: URL = ZaraAccount.sessionPage) {
         failed = false
-        let new = CartModel(CartRequest(url: ZaraAccount.logon))
+        let new = CartModel(CartRequest(url: page))
         new.status = .signingIn
         model = new
     }
@@ -85,7 +85,14 @@ struct AddressView: View {
                 .id(model.request.id)
                 .task(id: model.status) {
                     switch model.status {
-                    case .signedIn: finish(await model.savedAddresses())
+                    case .signedIn:
+                        let found = await model.savedAddresses()
+                        // Not signed in after all: once more through the sign-in page.
+                        if found == nil, model.request.url == ZaraAccount.sessionPage, ZaraAccount.canSignIn {
+                            start(at: ZaraAccount.logon)
+                        } else {
+                            finish(found)
+                        }
                     case .signingIn:
                         try? await Task.sleep(for: .seconds(60))
                         if !Task.isCancelled { finish(nil) }

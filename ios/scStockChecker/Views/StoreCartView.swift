@@ -119,7 +119,14 @@ final class CartModel {
                 // Opened from Settings while still signed in: Zara goes straight to the account.
                 switch await signInState() {
                 case "signed-in": status = .signedIn
-                case "guest": status = .browsing
+                case "guest":
+                    if ZaraAccount.canSignIn, !request.isManual {
+                        step = .signIn
+                        status = .signingIn
+                        signIn()
+                    } else {
+                        status = .browsing
+                    }
                 default: step = .start // Still on the way; the next page decides.
                 }
                 return
@@ -216,8 +223,22 @@ final class CartModel {
         if step == .signIn { status = .signingIn }
         var sent: Set<String> = []
         var triedPasswordPage = false
+        var waits = 0
         for _ in 0..<50 {
             guard isSignInPage, let webView else { return }
+            // A refused password stays on its own page. Past it Zara sometimes stops half way
+            // although the session is open: go on to the shop and look there.
+            if sent.contains("password"), webView.url?.path.hasSuffix("/init-authorize") == true {
+                waits += 1
+                if waits == 8 {
+                    CartLog.add("auto sign-in: stopped after the password, going on to the shop")
+                    ZaraAccount.isBlocked = false
+                    webView.load(URLRequest(url: ZaraAccount.sessionPage))
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+                continue
+            }
             let field = await fill(webView, "", nil)
             // Sending only the address makes Zara email a code; its password page asks for both at once.
             if field == "email", !triedPasswordPage, let url = webView.url,

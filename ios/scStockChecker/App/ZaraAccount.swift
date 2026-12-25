@@ -9,7 +9,7 @@ enum ZaraAccount {
     struct Credentials { let email: String; let password: String }
 
     private static let service = "zara-account"
-    private static let blockedKey = "zaraAutoSignInBlocked"
+    private static let blockedKey = "zaraPasswordRefused"
     private static var query: [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: service]
     }
@@ -73,6 +73,8 @@ enum ZaraAccount {
     static let addressLabelKey = "zaraAddressLabel"
     static var addressId: String { UserDefaults.standard.string(forKey: addressIdKey) ?? "" }
     static let logon = URL(string: "https://www.zara.com/tr/tr/logon")!
+    /// Shows whether the session is still open; /logon would ask to sign in all over again.
+    static let sessionPage = URL(string: "https://www.zara.com/tr/tr/shop/cart")!
     static var goesToCheckout: Bool { UserDefaults.standard.bool(forKey: checkoutKey) }
     static func note(signedIn: Bool) {
         UserDefaults.standard.set(signedIn, forKey: signedInKey)
