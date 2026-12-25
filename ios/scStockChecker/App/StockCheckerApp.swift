@@ -25,6 +25,10 @@ struct StockCheckerApp: App {
                 }
                 .task {
                     #if DEBUG
+                    // The owner's own yes, given outside the app: ACCEPT_CONTRACT=1 turns the setting on once.
+                    if ProcessInfo.processInfo.environment["ACCEPT_CONTRACT"] == "1" {
+                        UserDefaults.standard.set(true, forKey: ZaraAccount.contractKey)
+                    }
                     // Try the cart page without a notification: CART_TEST="<url>|<size>[,<size>]".
                     if let raw = ProcessInfo.processInfo.environment["CART_TEST"]?.split(separator: "|"), raw.count == 2,
                        let url = URL(string: String(raw[0])) {

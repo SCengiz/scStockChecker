@@ -86,7 +86,8 @@ final class CartModel {
         isPaymentPage = url?.host() == "payments.zara.com"
         // The payment page's address belongs to one order; it is not written down.
         CartLog.add("page: \(webView?.title ?? "nil") | \(url?.host() ?? "")\(isPaymentPage ? "" : url?.path ?? "")")
-        if isPaymentPage, status == .paying {
+        if isPaymentPage, status == .paying || status == .checkingOut {
+            status = .paying
             isLoading = false
             Task { await prepareCard() }
             return
@@ -459,6 +460,11 @@ final class CartModel {
                 if ZaraAccount.acceptsContract {
                     let pressed = (try? await webView.callAsyncJavaScript(Self.contractScript, arguments: [:], in: nil, contentWorld: .defaultClient)) as? Bool
                     CartLog.add("checkout: contract \(pressed == true ? "accepted, as set by the user" : "left to the user")")
+                    // Covered until the card form is there; if it does not come, the user sees why.
+                    if pressed == true {
+                        for _ in 0..<40 where status == .checkingOut { try? await Task.sleep(for: .milliseconds(400)) }
+                        guard status == .checkingOut else { return }
+                    }
                 }
                 status = .paying
                 return
